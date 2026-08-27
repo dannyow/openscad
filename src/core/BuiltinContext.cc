@@ -1,6 +1,7 @@
 #include "core/BuiltinContext.h"
 
 #include <cmath>
+#include <cstdint>
 
 #include "core/AST.h"
 #include "core/Builtins.h"
@@ -12,6 +13,9 @@
 
 BuiltinContext::BuiltinContext(EvaluationSession *session) : Context(session)
 {
+  // The builtin table holds far more than 64 names, so a filter over it would
+  // be saturated anyway. Accept every name.
+  function_bits = ~uint64_t(0);
 }
 
 void BuiltinContext::init()
@@ -26,9 +30,9 @@ void BuiltinContext::init()
 boost::optional<CallableFunction> BuiltinContext::lookup_local_function(const Identifier& name,
                                                                         const Location& loc) const
 {
-  const auto& search = Builtins::instance().getFunctions().find(name);
-  if (search != Builtins::instance().getFunctions().end()) {
-    BuiltinFunction *f = search->second;
+  const auto& functions = Builtins::instance().getFunctions();
+  if (BuiltinFunction *const *search = functions.find(name)) {
+    BuiltinFunction *f = *search;
     if (f->is_enabled()) {
       return CallableFunction{f};
     }
@@ -42,14 +46,15 @@ boost::optional<CallableFunction> BuiltinContext::lookup_local_function(const Id
 boost::optional<InstantiableModule> BuiltinContext::lookup_local_module(const Identifier& name,
                                                                         const Location& loc) const
 {
-  const auto& search = Builtins::instance().getModules().find(name);
-  if (search != Builtins::instance().getModules().end()) {
-    AbstractModule *m = search->second;
+  const Builtins& builtins = Builtins::instance();
+  const auto& modules = builtins.getModules();
+  if (AbstractModule *const *search = modules.find(name)) {
+    AbstractModule *m = *search;
     if (!m->is_enabled()) {
       LOG(message_group::Warning, loc, documentRoot(),
           "Experimental builtin module '%1$s' is not enabled", name);
     }
-    std::string replacement = Builtins::instance().isDeprecated(name);
+    const std::string& replacement = builtins.isDeprecated(name);
     if (!replacement.empty()) {
       LOG(message_group::Deprecated, loc, documentRoot(),
           "The %1$s() module will be removed in future releases. Use %2$s instead.", name, replacement);

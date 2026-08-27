@@ -1038,6 +1038,7 @@ set(CORE_SOURCES
   src/core/ScopeContext.cc
   src/core/Selection.cc
   src/core/Settings.cc
+  src/core/ScriptProfile.cc
   src/core/SourceFile.cc
   src/core/SourceFileCache.cc
   src/core/StatCache.cc

@@ -993,6 +993,25 @@ add_cmdline_test(export-pov-all          EXPERIMENTAL OPENSCAD SUFFIX pov FILES 
 
 add_cmdline_test(export-param            OPENSCAD SUFFIX json FILES "${TEST_SCAD_DIR}/issues/issue6597.scad" ARGS --export-format param)
 
+#
+# native authoring extensions: the dim() and part() builtins
+#
+# Both are meant to be invisible in the mesh and to speak only through the
+# channels that ask for them, so the tests are arranged around exactly that.
+#
+set(NATIVE_DIR ${TEST_SCAD_DIR}/native)
+
+# Geometric inertness, the invariant everything else rests on. plain/inert.scad
+# and tagged/inert.scad describe the same solid, one annotated and one not, and
+# they share a single expected export -- so the day an annotation starts
+# leaving something behind in the mesh, this fails. The two files carry the
+# same basename in sibling directories on purpose: that is what lets the
+# annotated one be checked against the plain one's golden.
+add_cmdline_test(native-inert-stl           EXPERIMENTAL OPENSCAD SUFFIX stl FILES ${NATIVE_DIR}/plain/inert.scad ARGS --enable=predictible-output --render)
+add_cmdline_test(native-inert-stl-tagged    EXPERIMENTAL OPENSCAD SUFFIX stl FILES ${NATIVE_DIR}/tagged/inert.scad EXPECTEDDIR native-inert-stl ARGS --enable=predictible-output --render)
+add_cmdline_test(native-inert-binstl        EXPERIMENTAL OPENSCAD SUFFIX stl FILES ${NATIVE_DIR}/plain/inert.scad ARGS --enable=predictible-output --render --export-format binstl)
+add_cmdline_test(native-inert-binstl-tagged EXPERIMENTAL OPENSCAD SUFFIX stl FILES ${NATIVE_DIR}/tagged/inert.scad EXPECTEDDIR native-inert-binstl ARGS --enable=predictible-output --render --export-format binstl)
+
 # Trivial Export/Import files: Sanity-checks bidirectional file format import/export
 set(SIMPLE_EXPORT_IMPORT_2D_FILES ${TEST_SCAD_DIR}/misc/square10.scad)
 set(SIMPLE_EXPORT_IMPORT_3D_FILES ${TEST_SCAD_DIR}/misc/cube10.scad)

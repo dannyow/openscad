@@ -1,4 +1,5 @@
 #include "core/Builtins.h"
+#include "core/Identifier.h"
 
 #include <memory>
 #include <string>
@@ -10,24 +11,20 @@
 #include "core/function.h"
 #include "core/module.h"
 
-std::unordered_map<std::string, const std::vector<std::string>> Builtins::keywordList;
+std::unordered_map<std::string, std::vector<std::string>> Builtins::keywordList;
 
-Builtins *Builtins::instance(bool erase)
+Builtins& Builtins::instance()
 {
-  static auto *builtins = new Builtins;
-  if (erase) {
-    delete builtins;
-    builtins = nullptr;
-  }
+  static Builtins builtins;
   return builtins;
 }
 
-void Builtins::init(const std::string& name, class AbstractModule *module)
+void Builtins::init(const std::string& name, AbstractModule *module)
 {
 #ifndef ENABLE_EXPERIMENTAL
   if (module->is_experimental()) return;
 #endif
-  Builtins::instance()->modules.emplace(name, module);
+  instance().modules.emplace(name, module);
 }
 
 void Builtins::init(const std::string& name, AbstractModule *module,
@@ -36,8 +33,8 @@ void Builtins::init(const std::string& name, AbstractModule *module,
 #ifndef ENABLE_EXPERIMENTAL
   if (module->is_experimental()) return;
 #endif
-  Builtins::instance()->modules.emplace(name, module);
-  Builtins::keywordList.insert({name, calltipList});
+  instance().modules.emplace(name, module);
+  keywordList.insert({name, calltipList});
 }
 
 void Builtins::init(const std::string& name, BuiltinFunction *function,
@@ -46,12 +43,11 @@ void Builtins::init(const std::string& name, BuiltinFunction *function,
 #ifndef ENABLE_EXPERIMENTAL
   if (function->is_experimental()) return;
 #endif
-  Builtins::instance()->functions.emplace(name, function);
-  Builtins::keywordList.insert({name, calltipList});
+  instance().functions.emplace(name, function);
+  keywordList.insert({name, calltipList});
 }
 
 extern void register_builtin_functions();
-extern void register_builtin_solve();
 extern void register_builtin_group();
 extern void register_builtin_csgops();
 extern void register_builtin_transform();
@@ -69,9 +65,6 @@ extern void register_builtin_rotate_extrude();
 #if defined(ENABLE_EXPERIMENTAL) && defined(ENABLE_CGAL)
 extern void register_builtin_roof();
 #endif
-#ifdef ENABLE_PHYSICS
-extern void register_builtin_physics();
-#endif
 extern void register_builtin_text();
 extern void initialize_builtin_dxf_dim();
 
@@ -81,10 +74,9 @@ extern void initialize_builtin_dxf_dim();
  */
 void Builtins::initialize()
 {
-  Builtins::initKeywordList();
+  initKeywordList();
 
   register_builtin_functions();
-  register_builtin_solve();
   initialize_builtin_dxf_dim();
 
   register_builtin_group();
@@ -104,17 +96,14 @@ void Builtins::initialize()
 #if defined(ENABLE_EXPERIMENTAL) && defined(ENABLE_CGAL)
   register_builtin_roof();
 #endif
-#ifdef ENABLE_PHYSICS
-  register_builtin_physics();
-#endif
   register_builtin_text();
 }
 
 const std::string& Builtins::isDeprecated(const Identifier& name) const
 {
   static const std::string none;
-  const auto it = this->deprecations.find(name);
-  return it == this->deprecations.end() ? none : it->second;
+  const auto it = deprecations.find(name);
+  return it == deprecations.end() ? none : it->second;
 }
 
 Builtins::Builtins()
@@ -141,13 +130,13 @@ Builtins::Builtins()
 
 void Builtins::initKeywordList()
 {
-  Builtins::keywordList.insert({"else", {}});
-  Builtins::keywordList.insert({"each", {}});
-  Builtins::keywordList.insert({"module", {}});
-  Builtins::keywordList.insert({"function", {}});
-  Builtins::keywordList.insert({"true", {}});
-  Builtins::keywordList.insert({"false", {}});
-  Builtins::keywordList.insert({"undef", {}});
-  Builtins::keywordList.insert({"use", {}});
-  Builtins::keywordList.insert({"include", {}});
+  keywordList.insert({"else", {}});
+  keywordList.insert({"each", {}});
+  keywordList.insert({"module", {}});
+  keywordList.insert({"function", {}});
+  keywordList.insert({"true", {}});
+  keywordList.insert({"false", {}});
+  keywordList.insert({"undef", {}});
+  keywordList.insert({"use", {}});
+  keywordList.insert({"include", {}});
 }

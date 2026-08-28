@@ -51,12 +51,12 @@ public:
   AssignmentList assignments;
   std::vector<std::shared_ptr<ModuleInstantiation>> moduleInstantiations;
 
-  inline const std::unordered_map<std::string, std::shared_ptr<UserFunction>>& getUserFunctions() const
+  inline const IdentifierMap<std::shared_ptr<UserFunction>>& getUserFunctions() const
   {
     return functions;
   }
 
-  inline const std::unordered_map<std::string, std::shared_ptr<UserModule>>& getUserModules() const
+  inline const IdentifierMap<std::shared_ptr<UserModule>>& getUserModules() const
   {
     return modules;
   }

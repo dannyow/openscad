@@ -1031,6 +1031,7 @@ set(CORE_SOURCES
   src/core/Metrics.cc
   src/core/NodeDumper.cc
   src/core/Part.cc
+  src/core/PartGeometry.cc
   src/core/NodeVisitor.cc
   src/core/OffsetNode.cc
   src/core/Parameters.cc

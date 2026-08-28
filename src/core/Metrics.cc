@@ -7,11 +7,8 @@
 #include <string>
 #include <utility>
 
-#include "core/Part.h"
-#include "core/Tree.h"
-#include "core/node.h"
+#include "core/PartGeometry.h"
 #include "geometry/Geometry.h"
-#include "geometry/GeometryEvaluator.h"
 #include "geometry/Polygon2d.h"
 #include "geometry/linalg.h"
 #include "json/json.hpp"
@@ -187,46 +184,12 @@ nlohmann::json named(nlohmann::json entry, const std::string& name)
   return entry;
 }
 
-/*
- * The parts, from whichever of the two shapes the run left them in.
- *
- * A run that split the tree (3MF) already has one geometry per part, each
- * carrying the tag it came from, so they are simply read off. A run that did
- * not -- an STL export, where splitting the tree would change the file -- has
- * the standalone copies Mode::observe assembled instead, and those still have
- * to be put through the geometry stage. They share their subtrees with the
- * model that was just rendered, so nearly all of that is a cache lookup.
- */
 nlohmann::json measureParts(const std::shared_ptr<const Geometry>& geom,
                             const std::string& documentPath)
 {
   nlohmann::json parts = nlohmann::json::array();
-
-  // No geometry means the run never entered the geometry stage -- an echo or a
-  // csg export. Measuring the parts would be the only geometry in the run, and
-  // an answer about the parts of a model whose overall is null is not one
-  // anybody asked this command line for.
-  if (!geom) {
-    return parts;
-  }
-
-  if (const auto list = std::dynamic_pointer_cast<const GeometryList>(geom)) {
-    for (const auto& item : list->getChildren()) {
-      if (const auto *tagged = dynamic_cast<const PartNode *>(item.first.get())) {
-        parts.push_back(named(measure(item.second), tagged->partName));
-      }
-    }
-    if (!parts.empty()) {
-      return parts;
-    }
-  }
-
-  for (const auto& observed : PartRegistry::instance().observed()) {
-    Tree tree(observed.node, documentPath);
-    GeometryEvaluator evaluator(tree);
-    constexpr bool allownef = true;
-    parts.push_back(
-      named(measure(evaluator.evaluateGeometry(*observed.node, allownef)), observed.name));
+  for (const auto& part : part_geometries(geom, documentPath)) {
+    parts.push_back(named(measure(part.geom), part.name));
   }
   return parts;
 }

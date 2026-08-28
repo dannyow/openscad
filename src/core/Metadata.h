@@ -2,11 +2,14 @@
 
 #include <cstddef>
 #include <memory>
+#include <ostream>
 #include <string>
 #include <vector>
 
 #include "core/node.h"
 #include "geometry/linalg.h"
+
+class RenderStatistic;
 
 /*
  * The structured metadata channel: what the model knows about itself, carried
@@ -88,5 +91,11 @@ public:
 
   const size_t record;
 };
+
+/*!
+ * Writes the evaluation's records, and the phase times measured alongside
+ * them, as the --export-meta document.
+ */
+void export_meta(std::ostream& stream, const RenderStatistic& statistic);
 
 void register_builtin_metadata();

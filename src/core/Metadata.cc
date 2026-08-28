@@ -2,10 +2,12 @@
 
 #include <cstddef>
 #include <memory>
+#include <ostream>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "RenderStatistic.h"
 #include "core/Arguments.h"
 #include "core/Builtins.h"
 #include "core/Identifier.h"
@@ -17,6 +19,7 @@
 #include "core/node.h"
 #include "geometry/linalg.h"
 #include "io/fileutils.h"
+#include "json/json.hpp"
 #include "utils/printutils.h"
 
 MetadataRegistry& MetadataRegistry::instance()
@@ -83,6 +86,59 @@ void MetadataRegistry::resolve(const std::shared_ptr<AbstractNode>& root)
     return;
   }
   resolveNode(root, Transform3d::Identity(), this->records_);
+}
+
+namespace {
+
+nlohmann::json anchorJson(const Vector3d& v)
+{
+  return nlohmann::json::array({v.x(), v.y(), v.z()});
+}
+
+/*
+ * The phase names RenderStatistic prints are for people; these keys are for
+ * the studio, and are the four stages it can act on. A phase the run did not
+ * enter is left out rather than reported as zero.
+ */
+const char *phaseKey(const std::string& name)
+{
+  if (name == RenderStatistic::PHASE_PARSING) return "parse_ms";
+  if (name == RenderStatistic::PHASE_EVALUATION) return "script_ms";
+  if (name == RenderStatistic::PHASE_GEOMETRY) return "geometry_ms";
+  if (name == RenderStatistic::PHASE_EXPORT) return "export_ms";
+  return nullptr;
+}
+
+}  // namespace
+
+void export_meta(std::ostream& stream, const RenderStatistic& statistic)
+{
+  nlohmann::json dims = nlohmann::json::array();
+  for (const auto& record : MetadataRegistry::instance().records()) {
+    nlohmann::json dim;
+    dim["label"] = record.label;
+    dim["value"] = record.value;
+    if (!record.units.empty()) {
+      dim["units"] = record.units;
+    }
+    if (record.hasAnchors) {
+      dim["anchors"] = nlohmann::json::array({anchorJson(record.from), anchorJson(record.to)});
+    }
+    dim["src"] = {{"file", record.file}, {"line", record.line}};
+    dims.push_back(std::move(dim));
+  }
+
+  nlohmann::json phases;
+  for (const auto& phase : statistic.phaseTimes()) {
+    if (const char *key = phaseKey(phase.name)) {
+      phases[key] = phase.ms.count();
+    }
+  }
+
+  nlohmann::json meta;
+  meta["dims"] = std::move(dims);
+  meta["phases"] = std::move(phases);
+  stream << meta << "\n";
 }
 
 static std::shared_ptr<AbstractNode> builtin_dim(const ModuleInstantiation *inst, Arguments arguments)

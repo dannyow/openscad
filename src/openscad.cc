@@ -88,6 +88,7 @@
 #include "core/CSGTreeEvaluator.h"
 #include "core/Context.h"
 #include "core/EvaluationSession.h"
+#include "core/Metadata.h"
 #include "core/RenderVariables.h"
 #include "core/ScopeContext.h"
 #include "core/ScriptProfile.h"
@@ -179,6 +180,7 @@ struct CommandLine {
   const AnimateArgs animate;
   const std::vector<std::string> summaryOptions;
   const std::string summaryFile;
+  const std::string metaFile;
 };
 
 namespace {
@@ -563,6 +565,24 @@ int do_export(const CommandLine& cmd, const RenderVariables& render_variables, F
   if (evaluated_geometry || !cmd.summaryOptions.empty() || !cmd.summaryFile.empty()) {
     renderStatistic.printAll(root_geom, camera, cmd.summaryOptions, cmd.summaryFile);
   }
+
+  /*
+   * Written last so the export phase is already closed and its time is in the
+   * document -- the point of carrying the timings here is that one render
+   * answers "what did this cost", and an export_ms of zero would not.
+   */
+  if (!cmd.metaFile.empty()) {
+    if (cmd.metaFile == "-") {
+      export_meta(std::cout, renderStatistic);
+    } else {
+      std::ofstream stream(cmd.metaFile);
+      if (!stream.is_open()) {
+        LOG("Can't open file '%1$s' for export", cmd.metaFile);
+        return 1;
+      }
+      export_meta(stream, renderStatistic);
+    }
+  }
   return 0;
 }
 
@@ -937,6 +957,9 @@ int openscad_main(int argc, char **argv)
       "bounding-box | area")
     ("summary-file", po::value<std::string>(),
       "output summary information in JSON format to the given file, using '-' outputs to stdout")
+    ("export-meta", po::value<std::string>(),
+      "write the model's dim() records and the per-phase times as JSON to the given file, using "
+      "'-' outputs to stdout")
     ("colorscheme", po::value<std::string>(),
           ("=colorscheme: " +
            str_join(ColorMap::instance().colorSchemeNames(), " | ",
@@ -1221,7 +1244,8 @@ int openscad_main(int argc, char **argv)
                                 animate,
                                 vm.count("summary") ? vm["summary"].as<std::vector<std::string>>()
                                                     : std::vector<std::string>{},
-                                vm.count("summary-file") ? vm["summary-file"].as<std::string>() : ""};
+                                vm.count("summary-file") ? vm["summary-file"].as<std::string>() : "",
+                                vm.count("export-meta") ? vm["export-meta"].as<std::string>() : ""};
           rc |= cmdline(cmd);
         }
       }

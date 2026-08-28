@@ -58,12 +58,42 @@ bool isFallbackDim(const UserModule& module)
   return true;
 }
 
+/*
+ * True for the pure-OpenSCAD fallback definition of part() that
+ * native-std.scad carries.
+ *
+ * A model that tags its parts still has to render on a stock binary, so it
+ * ships a definition that just passes its children through. But a user module
+ * shadows a builtin, so left alone that fallback would also shadow ours -- and
+ * including the shim would silently switch the tagging off, which is the worst
+ * of both. Recognising the definition and letting the builtin stand is the
+ * whole of the guarded dispatch.
+ *
+ * The body cannot be part of the match: the parser registers a module before it
+ * reads its body, so there is nothing to look at yet. The file it was defined
+ * in is known, though, and that is the sharper question anyway -- not "does
+ * this look like the shim" but "is this the shim". So the substitution is
+ * gated on the definition coming out of native-std.scad, and a part(name) of
+ * somebody's own keeps its body and runs it.
+ *
+ * Matched on the basename, because the shim is found wherever the library path
+ * or the model's own directory puts it, and on the signature too, so a future
+ * native-std.scad can carry an unrelated part() without this silently
+ * swallowing it. The check runs once per definition rather than once per call.
+ */
+bool isFallbackPart(const UserModule& module)
+{
+  return module.name == "part" && module.parameters.size() == 1 &&
+         module.parameters[0]->getName() == "name" &&
+         module.location().filePath().filename() == "native-std.scad";
+}
+
 }  // namespace
 
 void LocalScope::addModule(const std::shared_ptr<class UserModule>& module)
 {
   assert(module);
-  if (isFallbackDim(*module)) {
+  if (isFallbackDim(*module) || isFallbackPart(*module)) {
     // Still recorded for AST serialization: the definition is really there in
     // the source, and --export-format ast should say so.
     this->astModules.emplace_back(module->name, module);

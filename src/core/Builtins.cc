@@ -67,6 +67,7 @@ extern void register_builtin_roof();
 #endif
 extern void register_builtin_text();
 extern void register_builtin_metadata();
+extern void register_builtin_part();
 extern void initialize_builtin_dxf_dim();
 
 /*!
@@ -99,6 +100,7 @@ void Builtins::initialize()
 #endif
   register_builtin_text();
   register_builtin_metadata();
+  register_builtin_part();
 }
 
 const std::string& Builtins::isDeprecated(const Identifier& name) const

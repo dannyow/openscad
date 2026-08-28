@@ -41,6 +41,7 @@
 #include "core/Context.h"
 #include "core/EvaluationSession.h"
 #include "core/Metadata.h"
+#include "core/Part.h"
 #include "core/ScopeContext.h"
 #include "core/ScriptProfile.h"
 #include "core/SourceFileCache.h"
@@ -194,11 +195,12 @@ std::shared_ptr<AbstractNode> SourceFile::instantiate(
   const ScriptProfile::ScopedRun profile_run;
 
   /*
-   * Cleared here rather than after the run, because the records are addressed
-   * by index from nodes in the tree this call returns, and the GUI keeps that
-   * tree alive while it evaluates the next one.
+   * Both registries are cleared here rather than after the run: their records
+   * are addressed from nodes in the tree this call returns, and the GUI keeps
+   * that tree alive while it evaluates the next one.
    */
   MetadataRegistry::instance().clear();
+  PartRegistry::instance().clear();
 
   auto node = std::make_shared<RootNode>();
   try {
@@ -215,10 +217,12 @@ std::shared_ptr<AbstractNode> SourceFile::instantiate(
   /*
    * Every consumer of the tree -- CLI export, GUI render, tests -- comes
    * through here, so this is the one place where the dim nodes can be resolved
-   * and removed before anything can see them. A no-op for a model without
-   * dim() calls, which is what keeps the feature free of cost.
+   * and removed, and the part tags read and taken back out, before anything
+   * downstream can see either. Both are no-ops for a model that uses neither,
+   * which is what keeps the features free of cost.
    */
   MetadataRegistry::instance().resolve(node);
+  PartRegistry::instance().resolve(node);
 
   if (ScriptProfile::enabled && !ScriptProfile::instance().empty()) {
     ScriptProfile::documentRoot = this->modulePath();

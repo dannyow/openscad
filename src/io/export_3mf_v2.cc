@@ -37,6 +37,7 @@
 
 #include "Feature.h"
 #include "core/ColorUtil.h"
+#include "core/Part.h"
 #include "export_enums.h"
 #include "geometry/Geometry.h"
 #include "geometry/GeometryUtils.h"
@@ -108,6 +109,33 @@ int count_mesh_objects(const Lib3MF::PModel& model)
   return count;
 }
 
+/*
+ * The index of a colour in whichever group this export is using, adding it if
+ * this is the first time it has been seen.
+ */
+Lib3MF_uint32 color_index_for(const Color4f& col, ExportContext& ctx)
+{
+  const auto col_it = ctx.materialColors.find(col);
+  if (col_it != ctx.materialColors.end()) {
+    return (*col_it).second;
+  }
+
+  Lib3MF_uint32 col_idx = 0;
+  Lib3MF::sColor materialcolor;
+  if (!col.getRgba(materialcolor.m_Red, materialcolor.m_Green, materialcolor.m_Blue,
+                   materialcolor.m_Alpha)) {
+    LOG(message_group::Warning, "Invalid color in 3MF export");
+  }
+  if (ctx.basematerialgroup) {
+    col_idx = ctx.basematerialgroup->AddMaterial(
+      "Color " + std::to_string(ctx.basematerialgroup->GetCount()), materialcolor);
+  } else if (ctx.colorgroup) {
+    col_idx = ctx.colorgroup->AddColor(materialcolor);
+  }
+  ctx.materialColors[col] = col_idx;
+  return col_idx;
+}
+
 void handle_triangle_color(const std::shared_ptr<const PolySet>& ps, ExportContext& ctx,
                            Lib3MF::PMeshObject& mesh, Lib3MF_uint32 triangle, int color_index)
 {
@@ -124,26 +152,7 @@ void handle_triangle_color(const std::shared_ptr<const PolySet>& ps, ExportConte
     return;
   }
 
-  const Color4f col = ps->colors[color_index];
-  const auto col_it = ctx.materialColors.find(col);
-
-  Lib3MF_uint32 col_idx = 0;
-  if (col_it == ctx.materialColors.end()) {
-    Lib3MF::sColor materialcolor;
-    if (!col.getRgba(materialcolor.m_Red, materialcolor.m_Green, materialcolor.m_Blue,
-                     materialcolor.m_Alpha)) {
-      LOG(message_group::Warning, "Invalid color in 3MF export");
-    }
-    if (ctx.basematerialgroup) {
-      col_idx = ctx.basematerialgroup->AddMaterial(
-        "Color " + std::to_string(ctx.basematerialgroup->GetCount()), materialcolor);
-    } else if (ctx.colorgroup) {
-      col_idx = ctx.colorgroup->AddColor(materialcolor);
-    }
-    ctx.materialColors[col] = col_idx;
-  } else {
-    col_idx = (*col_it).second;
-  }
+  const Lib3MF_uint32 col_idx = color_index_for(ps->colors[color_index], ctx);
 
   Lib3MF_uint32 res_id = 0;
   if (ctx.basematerialgroup) {
@@ -160,21 +169,35 @@ void handle_triangle_color(const std::shared_ptr<const PolySet>& ps, ExportConte
 /*
  * PolySet must be triangulated.
  */
-bool append_polyset(const std::shared_ptr<const PolySet>& ps, ExportContext& ctx)
+bool append_polyset(const std::shared_ptr<const PolySet>& ps, ExportContext& ctx,
+                    const PartNode *part)
 {
   try {
     auto mesh = ctx.model->AddMeshObject();
     if (!mesh) return false;
 
     const int mesh_count = count_mesh_objects(ctx.model);
+    // A tagged model has already said what its objects are called, and the
+    // name is the whole reason for exporting them separately -- a slicer shows
+    // it in the object list. Untagged output keeps the numbering it had.
     const auto modelname =
-      ctx.modelcount == 1 ? "OpenSCAD Model" : "OpenSCAD Model " + std::to_string(mesh_count);
-    const auto partname = ctx.modelcount == 1 ? "" : "Part " + std::to_string(mesh_count);
+      part ? part->partName
+           : (ctx.modelcount == 1 ? "OpenSCAD Model" : "OpenSCAD Model " + std::to_string(mesh_count));
+    const auto partname =
+      part ? part->partName : (ctx.modelcount == 1 ? "" : "Part " + std::to_string(mesh_count));
     mesh->SetName(modelname);
+    // Index 1 is the default colour the group was seeded with; a part that sat
+    // inside a color() gets that colour instead, which is what makes a slicer
+    // open the file with the material assignment already made.
+    Lib3MF_uint32 objectColor = 1;
+    if (part && part->hasColor && ctx.options->colorMode == Export3mfColorMode::model &&
+        (ctx.basematerialgroup || ctx.colorgroup)) {
+      objectColor = color_index_for(part->color, ctx);
+    }
     if (ctx.basematerialgroup) {
-      mesh->SetObjectLevelProperty(ctx.basematerialgroup->GetUniqueResourceID(), 1);
+      mesh->SetObjectLevelProperty(ctx.basematerialgroup->GetUniqueResourceID(), objectColor);
     } else if (ctx.colorgroup) {
-      mesh->SetObjectLevelProperty(ctx.colorgroup->GetUniqueResourceID(), 1);
+      mesh->SetObjectLevelProperty(ctx.colorgroup->GetUniqueResourceID(), objectColor);
     }
 
     auto vertexFunc = [&](const Vector3d& coords) -> bool {
@@ -239,7 +262,7 @@ bool append_polyset(const std::shared_ptr<const PolySet>& ps, ExportContext& ctx
 }
 
 #ifdef ENABLE_CGAL
-bool append_nef(const CGALNefGeometry& root_N, ExportContext& ctx)
+bool append_nef(const CGALNefGeometry& root_N, ExportContext& ctx, const PartNode *part)
 {
   if (!root_N.p3) {
     LOG(message_group::Export_Error, "Export failed, empty geometry.");
@@ -252,30 +275,35 @@ bool append_nef(const CGALNefGeometry& root_N, ExportContext& ctx)
   }
 
   if (const std::shared_ptr<const PolySet> ps = CGALUtils::createPolySetFromNefPolyhedron3(*root_N.p3)) {
-    return append_polyset(ps, ctx);
+    return append_polyset(ps, ctx, part);
   }
   export_3mf_error("Error converting NEF Polyhedron.");
   return false;
 }
 #endif  // ifdef ENABLE_CGAL
 
-bool append_3mf(const std::shared_ptr<const Geometry>& geom, ExportContext& ctx)
+bool append_3mf(const std::shared_ptr<const Geometry>& geom, ExportContext& ctx,
+                const PartNode *part = nullptr)
 {
   if (const auto geomlist = std::dynamic_pointer_cast<const GeometryList>(geom)) {
     ctx.modelcount = geomlist->getChildren().size();
     for (const auto& item : geomlist->getChildren()) {
-      if (!append_3mf(item.second, ctx)) return false;
+      // The list carries the node each geometry came from, so a part() tag
+      // that survived to the top of the tree names its object here without
+      // anything having to be threaded alongside the geometry.
+      const auto *tagged = dynamic_cast<const PartNode *>(item.first.get());
+      if (!append_3mf(item.second, ctx, tagged != nullptr ? tagged : part)) return false;
     }
 #ifdef ENABLE_CGAL
   } else if (const auto N = std::dynamic_pointer_cast<const CGALNefGeometry>(geom)) {
-    return append_nef(*N, ctx);
+    return append_nef(*N, ctx, part);
 #endif
 #ifdef ENABLE_MANIFOLD
   } else if (const auto mani = std::dynamic_pointer_cast<const ManifoldGeometry>(geom)) {
-    return append_polyset(mani->toPolySet(), ctx);
+    return append_polyset(mani->toPolySet(), ctx, part);
 #endif
   } else if (const auto ps = std::dynamic_pointer_cast<const PolySet>(geom)) {
-    return append_polyset(PolySetUtils::tessellate_faces(*ps), ctx);
+    return append_polyset(PolySetUtils::tessellate_faces(*ps), ctx, part);
   } else if (std::dynamic_pointer_cast<const Polygon2d>(geom)) {
     assert(false && "Unsupported file format");
   } else {

@@ -26,6 +26,7 @@
 #include "core/TransformNode.h"
 #include "core/Tree.h"
 #include "core/enums.h"
+#include "core/Part.h"
 #include "core/node.h"
 #include "geometry/ClipperUtils.h"
 #include "geometry/Geometry.h"
@@ -600,8 +601,10 @@ Response GeometryEvaluator::lazyEvaluateRootNode(State& state, const AbstractNod
  */
 Response GeometryEvaluator::visit(State& state, const RootNode& node)
 {
-  // If we didn't enable lazy unions, just union the top-level objects
-  if (!Feature::ExperimentalLazyUnion.is_enabled()) {
+  // If we didn't enable lazy unions, just union the top-level objects --
+  // unless the tree was split along its part() tags, in which case the root's
+  // children are the parts and unioning them is exactly what must not happen.
+  if (!Feature::ExperimentalLazyUnion.is_enabled() && !PartRegistry::instance().didSplit()) {
     return visit(state, (const GroupNode&)node);
   }
   return lazyEvaluateRootNode(state, node);

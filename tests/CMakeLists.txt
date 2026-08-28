@@ -142,6 +142,7 @@ set(STLEXPORTSANITYTEST_PY   "${CCSD}/stlexportsanitytest.py")
 set(EXPORT_IMPORT_PNGTEST_PY "${CCSD}/export_import_pngtest.py")
 set(EXPORT_PNGTEST_PY        "${CCSD}/export_pngtest.py")
 set(SHOULDFAIL_PY            "${CCSD}/shouldfail.py")
+set(NATIVE_META_TEST_PY      "${CCSD}/native_meta_test.py")
 set(TEST_CMDLINE_TOOL_PY     "${CCSD}/test_cmdline_tool.py")
 
 ######################
@@ -1016,8 +1017,8 @@ add_cmdline_test(native-inert-binstl-tagged EXPERIMENTAL OPENSCAD SUFFIX stl FIL
 # somebody else's model that defines dim() and part() of its own, with exactly
 # the signatures the shim uses -- so only the file check tells them apart. The
 # echoes in the golden are there if and only if those definitions kept their
-# bodies.
-add_cmdline_test(echo OPENSCAD SUFFIX echo FILES ${NATIVE_DIR}/user-modules.scad)
+# bodies. The same group carries the warning a non-numeric dim() has to raise.
+add_cmdline_test(echo OPENSCAD SUFFIX echo FILES ${NATIVE_DIR}/user-modules.scad ${NATIVE_DIR}/dim-not-a-number.scad)
 
 # --parts list, which is a question about the source rather than an export, so
 # it answers on stdout and STDIO is what captures it. The untagged model is
@@ -1035,6 +1036,16 @@ if (ENABLE_LIB3MF_TESTS)
 add_cmdline_test(native-parts-3mf     EXPERIMENTAL OPENSCAD SUFFIX 3mf FILES ${NATIVE_DIR}/parts.scad ARGS --enable=predictible-output)
 add_cmdline_test(native-parts-3mf-off EXPERIMENTAL OPENSCAD SUFFIX 3mf FILES ${NATIVE_DIR}/parts.scad ARGS --enable=predictible-output --parts off)
 endif()
+
+# --export-meta. Driven by a script because the document carries per-phase
+# timings that no golden file can hold; see native_meta_test.py. dims.scad
+# covers labels, values, units and anchors resolved through a transform stack,
+# and dim-not-a-number.scad covers a value that is not a number going out as
+# null. The -twice run exports the same model twice in one process and compares
+# the second document against the single-run golden, which is what says the
+# registry is cleared between evaluations instead of accumulating them.
+add_cmdline_test(native-meta       SCRIPT ${NATIVE_META_TEST_PY} SUFFIX json FILES ${NATIVE_DIR}/dims.scad ${NATIVE_DIR}/dim-not-a-number.scad ARGS ${OPENSCAD_EXE_ARG} --enable=predictible-output --render)
+add_cmdline_test(native-meta-twice SCRIPT ${NATIVE_META_TEST_PY} SUFFIX json FILES ${NATIVE_DIR}/dims.scad EXPECTEDDIR native-meta ARGS ${OPENSCAD_EXE_ARG} --twice --enable=predictible-output --render)
 
 # Trivial Export/Import files: Sanity-checks bidirectional file format import/export
 set(SIMPLE_EXPORT_IMPORT_2D_FILES ${TEST_SCAD_DIR}/misc/square10.scad)

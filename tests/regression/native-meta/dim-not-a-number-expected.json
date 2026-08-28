@@ -1,0 +1,27 @@
+{
+  "dims": [
+    {
+      "label": "width",
+      "src": {
+        "file": "dim-not-a-number.scad",
+        "line": 10
+      },
+      "value": null
+    },
+    {
+      "label": "height",
+      "src": {
+        "file": "dim-not-a-number.scad",
+        "line": 12
+      },
+      "units": "mm",
+      "value": 6.0
+    }
+  ],
+  "phases": {
+    "export_ms": "<ms>",
+    "geometry_ms": "<ms>",
+    "parse_ms": "<ms>",
+    "script_ms": "<ms>"
+  }
+}

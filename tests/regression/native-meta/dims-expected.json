@@ -1,0 +1,69 @@
+{
+  "dims": [
+    {
+      "label": "count",
+      "src": {
+        "file": "dims.scad",
+        "line": 12
+      },
+      "value": 4.0
+    },
+    {
+      "label": "plate width",
+      "src": {
+        "file": "dims.scad",
+        "line": 14
+      },
+      "units": "mm",
+      "value": 20.0
+    },
+    {
+      "anchors": [
+        [
+          100.0,
+          0.0,
+          0.0
+        ],
+        [
+          100.0,
+          0.0,
+          6.0
+        ]
+      ],
+      "label": "boss height",
+      "src": {
+        "file": "dims.scad",
+        "line": 18
+      },
+      "units": "mm",
+      "value": 6.0
+    },
+    {
+      "anchors": [
+        [
+          100.0,
+          -2.0,
+          0.0
+        ],
+        [
+          100.0,
+          2.0,
+          0.0
+        ]
+      ],
+      "label": "boss span",
+      "src": {
+        "file": "dims.scad",
+        "line": 19
+      },
+      "units": "mm",
+      "value": 4.0
+    }
+  ],
+  "phases": {
+    "export_ms": "<ms>",
+    "geometry_ms": "<ms>",
+    "parse_ms": "<ms>",
+    "script_ms": "<ms>"
+  }
+}

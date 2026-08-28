@@ -90,6 +90,7 @@
 #include "core/Context.h"
 #include "core/EvaluationSession.h"
 #include "core/Metadata.h"
+#include "core/Metrics.h"
 #include "core/Part.h"
 #include "core/RenderVariables.h"
 #include "core/ScopeContext.h"
@@ -183,6 +184,7 @@ struct CommandLine {
   const std::vector<std::string> summaryOptions;
   const std::string summaryFile;
   const std::string metaFile;
+  const std::string metricsFile;
   const std::string partsMode;
 };
 
@@ -422,10 +424,19 @@ int do_export(const CommandLine& cmd, const RenderVariables& render_variables, F
    * is a single fused mesh, and for those the tags are taken back out without
    * a trace -- which is why a tagged model exports the mesh it always did.
    */
-  PartRegistry::instance().setMode(export_format == FileFormat::_3MF && cmd.partsMode != "off" &&
-                                       cmd.partsMode != "list"
-                                     ? PartRegistry::Mode::split
-                                     : PartRegistry::Mode::strip);
+  const bool split_parts = export_format == FileFormat::_3MF && cmd.partsMode != "off" &&
+                           cmd.partsMode != "list";
+  /*
+   * Measuring the parts must not change the mesh they add up to. A caller
+   * asking for metrics alongside an STL is asking about the model it is
+   * exporting, and a split tree writes a different STL -- the parts go out as
+   * separate solids instead of one union -- so the tags are stripped as usual
+   * and copies of the parts are assembled beside the tree instead.
+   */
+  const bool observe_parts = !split_parts && !cmd.metricsFile.empty();
+  PartRegistry::instance().setMode(split_parts     ? PartRegistry::Mode::split
+                                   : observe_parts ? PartRegistry::Mode::observe
+                                                   : PartRegistry::Mode::strip);
 
   {
     const RenderStatistic::ScopedPhase phase(renderStatistic, RenderStatistic::PHASE_EVALUATION);
@@ -596,6 +607,25 @@ int do_export(const CommandLine& cmd, const RenderVariables& render_variables, F
    */
   if (evaluated_geometry || !cmd.summaryOptions.empty() || !cmd.summaryFile.empty()) {
     renderStatistic.printAll(root_geom, camera, cmd.summaryOptions, cmd.summaryFile);
+  }
+
+  /*
+   * Written after the export rather than instead of it: the numbers describe
+   * the geometry that was just written out, and a caller that trusts them
+   * instead of re-deriving them from the file needs both to have come from the
+   * same run.
+   */
+  if (!cmd.metricsFile.empty()) {
+    if (cmd.metricsFile == "-") {
+      export_metrics(std::cout, root_geom, fparent.string());
+    } else {
+      std::ofstream stream(cmd.metricsFile);
+      if (!stream.is_open()) {
+        LOG("Can't open file '%1$s' for export", cmd.metricsFile);
+        return 1;
+      }
+      export_metrics(stream, root_geom, fparent.string());
+    }
   }
 
   /*
@@ -992,6 +1022,10 @@ int openscad_main(int argc, char **argv)
     ("export-meta", po::value<std::string>(),
       "write the model's dim() records and the per-phase times as JSON to the given file, using "
       "'-' outputs to stdout")
+    ("export-metrics", po::value<std::string>(),
+      "write what the geometry backend measured -- bounding box, volume, area, centroid, "
+      "manifoldness, counts, and the same per part() -- as JSON to the given file, using '-' "
+      "outputs to stdout")
     ("parts", po::value<std::string>(),
       "=list | off. 'list' prints the model's part() names, one per line, and exports nothing; "
       "'off' fuses the parts into a single object even when exporting 3MF")
@@ -1304,6 +1338,9 @@ int openscad_main(int argc, char **argv)
                                                     : std::vector<std::string>{},
                                 vm.count("summary-file") ? vm["summary-file"].as<std::string>() : "",
                                 vm.count("export-meta") ? vm["export-meta"].as<std::string>() : "",
+                                vm.count("export-metrics")
+                                  ? vm["export-metrics"].as<std::string>()
+                                  : std::string{},
                                 partsMode};
           rc |= cmdline(cmd);
         }

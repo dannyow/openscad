@@ -1,0 +1,22 @@
+{
+  "pairs": [
+    {
+      "a": "left",
+      "b": "right",
+      "touching": true,
+      "volume_mm3": 200.0
+    },
+    {
+      "a": "left",
+      "b": "abutting",
+      "touching": false,
+      "volume_mm3": 0.0
+    },
+    {
+      "a": "right",
+      "b": "abutting",
+      "touching": false,
+      "volume_mm3": 0.0
+    }
+  ]
+}

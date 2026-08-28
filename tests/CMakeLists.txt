@@ -144,6 +144,7 @@ set(EXPORT_PNGTEST_PY        "${CCSD}/export_pngtest.py")
 set(SHOULDFAIL_PY            "${CCSD}/shouldfail.py")
 set(NATIVE_META_TEST_PY      "${CCSD}/native_meta_test.py")
 set(NATIVE_METRICS_TEST_PY   "${CCSD}/native_metrics_test.py")
+set(NATIVE_CLASHES_TEST_PY   "${CCSD}/native_clashes_test.py")
 set(TEST_CMDLINE_TOOL_PY     "${CCSD}/test_cmdline_tool.py")
 
 ######################
@@ -1073,6 +1074,29 @@ add_cmdline_test(native-metrics-2d SCRIPT ${NATIVE_METRICS_TEST_PY} SUFFIX json 
 # routes agree -- to the last digit either of them prints.
 if (ENABLE_LIB3MF_TESTS)
 add_cmdline_test(native-metrics-3mf SCRIPT ${NATIVE_METRICS_TEST_PY} SUFFIX json FILES ${NATIVE_DIR}/parts.scad EXPECTEDDIR native-metrics ARGS ${OPENSCAD_EXE_ARG} --mesh 3mf --enable=predictible-output --render)
+endif()
+
+# --export-clashes. Same driver shape as --export-metrics, and same reason: an
+# intersection volume is a measurement.
+#
+# overlap.scad is the one model here with an answer that can be worked out on
+# paper -- two 10 mm cubes overlapping by 2 mm share 200 mm3 exactly -- so it
+# is what says these numbers are the solids' and not a plausible-looking
+# function of them. It also carries the two cases that are not clashes and must
+# not read as one: a disjoint pair, and a pair sharing a face, which is the
+# normal state of an assembly and the reason the threshold exists at all.
+#
+# parts.scad is a real two-part assembly whose parts are apart, and
+# no-parts.scad has nothing tagged: fewer than two parts is an empty pairs
+# array, not a failure, so that a caller can run this over a directory without
+# knowing which of the models are assemblies.
+add_cmdline_test(native-clashes SCRIPT ${NATIVE_CLASHES_TEST_PY} SUFFIX json FILES ${NATIVE_DIR}/overlap.scad ${NATIVE_DIR}/parts.scad ${NATIVE_DIR}/no-parts.scad ARGS ${OPENSCAD_EXE_ARG} --enable=predictible-output --render)
+
+# The same model through the other route to the parts: a 3MF export splits the
+# tree along the tags, every other format intersects copies assembled beside a
+# tree that was left alone. Sharing the golden is what says the two agree.
+if (ENABLE_LIB3MF_TESTS)
+add_cmdline_test(native-clashes-3mf SCRIPT ${NATIVE_CLASHES_TEST_PY} SUFFIX json FILES ${NATIVE_DIR}/overlap.scad EXPECTEDDIR native-clashes ARGS ${OPENSCAD_EXE_ARG} --mesh 3mf --enable=predictible-output --render)
 endif()
 
 # Trivial Export/Import files: Sanity-checks bidirectional file format import/export

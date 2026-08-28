@@ -1,0 +1,10 @@
+{
+  "pairs": [
+    {
+      "a": "shell",
+      "b": "pin",
+      "touching": false,
+      "volume_mm3": 0.0
+    }
+  ]
+}

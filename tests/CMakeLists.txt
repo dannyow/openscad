@@ -1019,6 +1019,23 @@ add_cmdline_test(native-inert-binstl-tagged EXPERIMENTAL OPENSCAD SUFFIX stl FIL
 # bodies.
 add_cmdline_test(echo OPENSCAD SUFFIX echo FILES ${NATIVE_DIR}/user-modules.scad)
 
+# --parts list, which is a question about the source rather than an export, so
+# it answers on stdout and STDIO is what captures it. The untagged model is
+# half the test: an empty list is the right answer there, not a name invented
+# for untagged geometry. Both models include the shim, so a pass also says the
+# builtin was the thing that ran -- the guarded dispatch from the side that
+# must fire.
+add_cmdline_test(native-parts-list OPENSCAD SUFFIX txt STDIO FILES ${NATIVE_DIR}/parts.scad ${NATIVE_DIR}/no-parts.scad ARGS --parts list)
+
+# 3MF is the one format that can carry the parts as what they are. The
+# framework unpacks the .3mf and compares the model XML inside, pinning UUIDs
+# along the way, so what these two goldens hold is the object list: two named
+# objects tagged, one fused object with --parts off.
+if (ENABLE_LIB3MF_TESTS)
+add_cmdline_test(native-parts-3mf     EXPERIMENTAL OPENSCAD SUFFIX 3mf FILES ${NATIVE_DIR}/parts.scad ARGS --enable=predictible-output)
+add_cmdline_test(native-parts-3mf-off EXPERIMENTAL OPENSCAD SUFFIX 3mf FILES ${NATIVE_DIR}/parts.scad ARGS --enable=predictible-output --parts off)
+endif()
+
 # Trivial Export/Import files: Sanity-checks bidirectional file format import/export
 set(SIMPLE_EXPORT_IMPORT_2D_FILES ${TEST_SCAD_DIR}/misc/square10.scad)
 set(SIMPLE_EXPORT_IMPORT_3D_FILES ${TEST_SCAD_DIR}/misc/cube10.scad)

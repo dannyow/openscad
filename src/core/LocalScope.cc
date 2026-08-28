@@ -20,9 +20,46 @@ void LocalScope::addModuleInst(const std::shared_ptr<ModuleInstantiation>& modin
   this->moduleInstantiations.push_back(modinst);
 }
 
+namespace {
+
+/*
+ * True for the pure-OpenSCAD fallback definition of part() that
+ * native-std.scad carries.
+ *
+ * A model that tags its parts still has to render on a stock binary, so it
+ * ships a definition that just passes its children through. But a user module
+ * shadows a builtin, so left alone that fallback would also shadow ours -- and
+ * including the shim would silently switch the tagging off, which is the worst
+ * of both. Recognising the definition and letting the builtin stand is the
+ * whole of the guarded dispatch.
+ *
+ * Matched on the signature rather than the name alone, and the check runs once
+ * per definition rather than once per call.
+ *
+ * The body cannot be part of the match: the parser registers a module before
+ * it reads its body, so there is nothing to look at yet. That leaves the
+ * signature carrying the whole distinction, and part(name) is a likelier name
+ * for somebody's own module than dim(label, value, from, to, units) was --
+ * a module of that exact shape doing something else would be stood aside for.
+ * native-std.scad says so where an author would read it.
+ */
+bool isFallbackPart(const UserModule& module)
+{
+  return module.name == "part" && module.parameters.size() == 1 &&
+         module.parameters[0]->getName() == "name";
+}
+
+}  // namespace
+
 void LocalScope::addModule(const std::shared_ptr<class UserModule>& module)
 {
   assert(module);
+  if (isFallbackPart(*module)) {
+    // Still recorded for AST serialization: the definition is really there in
+    // the source, and --export-format ast should say so.
+    this->astModules.emplace_back(module->name, module);
+    return;
+  }
   this->modules.insert_or_assign(Identifier(module->name), module);
   this->astModules.emplace_back(module->name, module);
 }

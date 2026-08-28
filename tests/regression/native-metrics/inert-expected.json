@@ -1,0 +1,27 @@
+{
+  "overall": {
+    "area_mm2": 951.4005,
+    "bbox": [
+      [
+        -10.0,
+        -6.0,
+        -2.0
+      ],
+      [
+        10.0,
+        6.0,
+        6.0
+      ]
+    ],
+    "centroid": [
+      0.0,
+      0.0,
+      0.7164
+    ],
+    "genus": 0,
+    "manifold": true,
+    "triangles": 92,
+    "vertices": 48,
+    "volume_mm3": 1130.2789
+  }
+}

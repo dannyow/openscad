@@ -143,6 +143,7 @@ set(EXPORT_IMPORT_PNGTEST_PY "${CCSD}/export_import_pngtest.py")
 set(EXPORT_PNGTEST_PY        "${CCSD}/export_pngtest.py")
 set(SHOULDFAIL_PY            "${CCSD}/shouldfail.py")
 set(NATIVE_META_TEST_PY      "${CCSD}/native_meta_test.py")
+set(NATIVE_METRICS_TEST_PY   "${CCSD}/native_metrics_test.py")
 set(TEST_CMDLINE_TOOL_PY     "${CCSD}/test_cmdline_tool.py")
 
 ######################
@@ -1046,6 +1047,33 @@ endif()
 # registry is cleared between evaluations instead of accumulating them.
 add_cmdline_test(native-meta       SCRIPT ${NATIVE_META_TEST_PY} SUFFIX json FILES ${NATIVE_DIR}/dims.scad ${NATIVE_DIR}/dim-not-a-number.scad ARGS ${OPENSCAD_EXE_ARG} --enable=predictible-output --render)
 add_cmdline_test(native-meta-twice SCRIPT ${NATIVE_META_TEST_PY} SUFFIX json FILES ${NATIVE_DIR}/dims.scad EXPECTEDDIR native-meta ARGS ${OPENSCAD_EXE_ARG} --twice --enable=predictible-output --render)
+
+# --export-metrics. Driven by a script for the same reason --export-meta is,
+# one step further out: every value in this document is a measurement, and a
+# golden file cannot hold the last bit of one; see native_metrics_test.py.
+#
+# parts.scad is a tagged model whose two parts are a box and a 16-gon prism --
+# 960 mm3 and 73.475219 mm3 by hand, which is what says these numbers are the
+# solid's and not some plausible-looking function of it. no-parts.scad is the
+# same shape untagged, where the right answer is an overall and no parts array
+# at all rather than one part named after nothing. tagged/inert.scad tags the
+# operands of a difference(), which are not separable objects: it pins the
+# warning and, again, a document with no parts in it.
+add_cmdline_test(native-metrics    SCRIPT ${NATIVE_METRICS_TEST_PY} SUFFIX json FILES ${NATIVE_DIR}/parts.scad ${NATIVE_DIR}/no-parts.scad ${NATIVE_DIR}/tagged/inert.scad ARGS ${OPENSCAD_EXE_ARG} --enable=predictible-output --render)
+
+# A 2D result reports an area and a rectangle and no volume -- 100 mm2 over
+# [0,0]..[10,10] here -- rather than a volume of zero, which would read like a
+# measurement of a solid that isn't there.
+add_cmdline_test(native-metrics-2d SCRIPT ${NATIVE_METRICS_TEST_PY} SUFFIX json FILES ${TEST_SCAD_DIR}/misc/square10.scad ARGS ${OPENSCAD_EXE_ARG} --mesh dxf --enable=predictible-output --render)
+
+# The same model, measured through the other route. A 3MF export splits the
+# tree along the tags, so the parts are read off geometry the run already
+# produced one-per-part; every other format measures copies assembled beside a
+# tree that was left alone. Sharing parts.scad's golden is what says the two
+# routes agree -- to the last digit either of them prints.
+if (ENABLE_LIB3MF_TESTS)
+add_cmdline_test(native-metrics-3mf SCRIPT ${NATIVE_METRICS_TEST_PY} SUFFIX json FILES ${NATIVE_DIR}/parts.scad EXPECTEDDIR native-metrics ARGS ${OPENSCAD_EXE_ARG} --mesh 3mf --enable=predictible-output --render)
+endif()
 
 # Trivial Export/Import files: Sanity-checks bidirectional file format import/export
 set(SIMPLE_EXPORT_IMPORT_2D_FILES ${TEST_SCAD_DIR}/misc/square10.scad)

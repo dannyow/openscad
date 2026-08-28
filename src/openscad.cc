@@ -53,6 +53,7 @@
 #include <boost/program_options/variables_map.hpp>
 #include <boost/range/adaptor/transformed.hpp>
 #include <boost/range/iterator_range_core.hpp>
+#include <algorithm>
 #include <clocale>
 #include <cstddef>
 #include <cstdlib>
@@ -88,6 +89,7 @@
 #include "core/CSGTreeEvaluator.h"
 #include "core/Context.h"
 #include "core/EvaluationSession.h"
+#include "core/Part.h"
 #include "core/RenderVariables.h"
 #include "core/ScopeContext.h"
 #include "core/ScriptProfile.h"
@@ -179,6 +181,7 @@ struct CommandLine {
   const AnimateArgs animate;
   const std::vector<std::string> summaryOptions;
   const std::string summaryFile;
+  const std::string partsMode;
 };
 
 namespace {
@@ -411,6 +414,17 @@ int do_export(const CommandLine& cmd, const RenderVariables& render_variables, F
   std::shared_ptr<const FileContext> file_context;
   std::shared_ptr<AbstractNode> absolute_root_node;
 
+  /*
+   * 3MF is the one format that can carry the parts as what they are: separate
+   * named objects a slicer opens as a multi-part project. Every other format
+   * is a single fused mesh, and for those the tags are taken back out without
+   * a trace -- which is why a tagged model exports the mesh it always did.
+   */
+  PartRegistry::instance().setMode(export_format == FileFormat::_3MF && cmd.partsMode != "off" &&
+                                       cmd.partsMode != "list"
+                                     ? PartRegistry::Mode::split
+                                     : PartRegistry::Mode::strip);
+
   {
     const RenderStatistic::ScopedPhase phase(renderStatistic, RenderStatistic::PHASE_EVALUATION);
 #ifdef ENABLE_PYTHON
@@ -431,6 +445,24 @@ int do_export(const CommandLine& cmd, const RenderVariables& render_variables, F
 
   // restore CWD after module instantiation finished
   fs::current_path(cmd.original_path);
+
+  /*
+   * A query, not an export: the names are known the moment the script has run,
+   * so this answers "what are the parts" for the price of an evaluation and
+   * skips the geometry stage entirely. Names repeat when a part is tagged in
+   * more than one place; it is still one part, so it is listed once.
+   */
+  if (cmd.partsMode == "list") {
+    std::vector<std::string> listed;
+    for (const auto& name : PartRegistry::instance().names()) {
+      if (std::find(listed.begin(), listed.end(), name) == listed.end()) {
+        listed.push_back(name);
+        std::cout << name << "\n";
+      }
+    }
+    std::cout.flush();
+    return 0;
+  }
 
   // Do we have an explicit root node (! modifier)?
   std::shared_ptr<const AbstractNode> root_node;
@@ -603,7 +635,7 @@ int cmdline(const CommandLine& cmd)
   set_render_color_scheme(arg_colorscheme, true);
 
   std::shared_ptr<Echostream> echostream;
-  if (export_format == FileFormat::ECHO) {
+  if (export_format == FileFormat::ECHO && cmd.partsMode != "list") {
     echostream.reset(cmd.is_stdout ? new Echostream(std::cout) : new Echostream(cmd.output_file));
   }
 
@@ -937,6 +969,9 @@ int openscad_main(int argc, char **argv)
       "bounding-box | area")
     ("summary-file", po::value<std::string>(),
       "output summary information in JSON format to the given file, using '-' outputs to stdout")
+    ("parts", po::value<std::string>(),
+      "=list | off. 'list' prints the model's part() names, one per line, and exports nothing; "
+      "'off' fuses the parts into a single object even when exporting 3MF")
     ("colorscheme", po::value<std::string>(),
           ("=colorscheme: " +
            str_join(ColorMap::instance().colorSchemeNames(), " | ",
@@ -1187,6 +1222,29 @@ int openscad_main(int argc, char **argv)
 
   PRINTDB("Application location detected as %s", applicationPath);
 
+  std::string partsMode;
+  if (vm.count("parts")) {
+    partsMode = vm["parts"].as<std::string>();
+    if (partsMode != "list" && partsMode != "off") {
+      LOG("Unknown --parts option '%1$s'. Expected 'list' or 'off'.", partsMode);
+      return 1;
+    }
+    /*
+     * --parts list answers a question about the source and writes no file, so
+     * it should not need to be told where to put one. It still goes through
+     * the command line path, which wants an output; give it a nominal one that
+     * nothing ever writes to.
+     */
+    if (partsMode == "list") {
+      if (output_files.empty()) {
+        output_files.emplace_back("-");
+      }
+      if (!export_format.is_initialized()) {
+        export_format.emplace(FileFormat::ECHO);
+      }
+    }
+  }
+
   auto cmdlinemode = false;
   if (!output_files.empty()) {  // cmd-line mode
     cmdlinemode = true;
@@ -1221,7 +1279,8 @@ int openscad_main(int argc, char **argv)
                                 animate,
                                 vm.count("summary") ? vm["summary"].as<std::vector<std::string>>()
                                                     : std::vector<std::string>{},
-                                vm.count("summary-file") ? vm["summary-file"].as<std::string>() : ""};
+                                vm.count("summary-file") ? vm["summary-file"].as<std::string>() : "",
+                                partsMode};
           rc |= cmdline(cmd);
         }
       }

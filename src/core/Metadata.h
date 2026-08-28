@@ -28,6 +28,12 @@ class RenderStatistic;
 struct DimRecord {
   std::string label;
   double value = 0.0;
+  // False when dim() was handed something that is not a number. The record is
+  // still emitted -- the label and the source line are how the author finds
+  // it -- but the value goes out as JSON null, because a 0.0 that reads like a
+  // real measurement is worse than an obvious hole. Same reasoning as
+  // hasAnchors below.
+  bool hasValue = true;
   // Empty when the call left units unstated; not defaulted, because guessing
   // millimetres would be indistinguishable from the author having said so.
   std::string units;

@@ -117,7 +117,11 @@ void export_meta(std::ostream& stream, const RenderStatistic& statistic)
   for (const auto& record : MetadataRegistry::instance().records()) {
     nlohmann::json dim;
     dim["label"] = record.label;
-    dim["value"] = record.value;
+    if (record.hasValue) {
+      dim["value"] = record.value;
+    } else {
+      dim["value"] = nullptr;
+    }
     if (!record.units.empty()) {
       dim["units"] = record.units;
     }
@@ -151,6 +155,7 @@ static std::shared_ptr<AbstractNode> builtin_dim(const ModuleInstantiation *inst
   DimRecord record;
   record.label = parameters["label"].toString();
   if (!parameters["value"].getDouble(record.value)) {
+    record.hasValue = false;
     LOG(message_group::Warning, inst->location(), parameters.documentRoot(),
         "dim(%1$s) value is not a number", parameters["label"].toEchoStringNoThrow());
   }

@@ -1027,6 +1027,7 @@ set(CORE_SOURCES
   src/core/LocalScope.cc
   src/core/node_clone.cc
   src/core/ModuleInstantiation.cc
+  src/core/Clashes.cc
   src/core/Metadata.cc
   src/core/Metrics.cc
   src/core/NodeDumper.cc

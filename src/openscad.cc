@@ -87,6 +87,7 @@
 #include "core/BuiltinContext.h"
 #include "core/Builtins.h"
 #include "core/CSGTreeEvaluator.h"
+#include "core/Clashes.h"
 #include "core/Context.h"
 #include "core/EvaluationSession.h"
 #include "core/Metadata.h"
@@ -185,6 +186,7 @@ struct CommandLine {
   const std::string summaryFile;
   const std::string metaFile;
   const std::string metricsFile;
+  const std::string clashesFile;
   const std::string partsMode;
 };
 
@@ -433,7 +435,8 @@ int do_export(const CommandLine& cmd, const RenderVariables& render_variables, F
    * separate solids instead of one union -- so the tags are stripped as usual
    * and copies of the parts are assembled beside the tree instead.
    */
-  const bool observe_parts = !split_parts && !cmd.metricsFile.empty();
+  const bool observe_parts =
+    !split_parts && (!cmd.metricsFile.empty() || !cmd.clashesFile.empty());
   PartRegistry::instance().setMode(split_parts     ? PartRegistry::Mode::split
                                    : observe_parts ? PartRegistry::Mode::observe
                                                    : PartRegistry::Mode::strip);
@@ -625,6 +628,25 @@ int do_export(const CommandLine& cmd, const RenderVariables& render_variables, F
         return 1;
       }
       export_metrics(stream, root_geom, fparent.string());
+    }
+  }
+
+  /*
+   * Beside the metrics rather than inside them: both are answers about the
+   * parts of the model that was just exported, but one describes each part on
+   * its own and the other describes what two of them do to each other, and a
+   * caller usually wants exactly one of the two.
+   */
+  if (!cmd.clashesFile.empty()) {
+    if (cmd.clashesFile == "-") {
+      export_clashes(std::cout, root_geom, fparent.string());
+    } else {
+      std::ofstream stream(cmd.clashesFile);
+      if (!stream.is_open()) {
+        LOG("Can't open file '%1$s' for export", cmd.clashesFile);
+        return 1;
+      }
+      export_clashes(stream, root_geom, fparent.string());
     }
   }
 
@@ -1026,6 +1048,9 @@ int openscad_main(int argc, char **argv)
       "write what the geometry backend measured -- bounding box, volume, area, centroid, "
       "manifoldness, counts, and the same per part() -- as JSON to the given file, using '-' "
       "outputs to stdout")
+    ("export-clashes", po::value<std::string>(),
+      "write the intersection volume of every pair of part()s as JSON to the given file, using "
+      "'-' outputs to stdout")
     ("parts", po::value<std::string>(),
       "=list | off. 'list' prints the model's part() names, one per line, and exports nothing; "
       "'off' fuses the parts into a single object even when exporting 3MF")
@@ -1340,6 +1365,9 @@ int openscad_main(int argc, char **argv)
                                 vm.count("export-meta") ? vm["export-meta"].as<std::string>() : "",
                                 vm.count("export-metrics")
                                   ? vm["export-metrics"].as<std::string>()
+                                  : std::string{},
+                                vm.count("export-clashes")
+                                  ? vm["export-clashes"].as<std::string>()
                                   : std::string{},
                                 partsMode};
           rc |= cmdline(cmd);

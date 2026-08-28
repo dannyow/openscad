@@ -20,9 +20,47 @@ void LocalScope::addModuleInst(const std::shared_ptr<ModuleInstantiation>& modin
   this->moduleInstantiations.push_back(modinst);
 }
 
+namespace {
+
+/*
+ * True for the pure-OpenSCAD fallback definition of dim() that native-std.scad
+ * carries.
+ *
+ * A model that wants the metadata channel has to keep rendering on a stock
+ * binary, so it ships a fallback that echoes instead. A user module shadows a
+ * builtin, so left alone that fallback would also shadow ours -- and including
+ * the shim would silently switch the feature off. Recognising the definition
+ * and letting the builtin stand is the whole of the guarded dispatch: same
+ * source, same result, better channel.
+ *
+ * Matched on the full parameter list rather than the name alone, so an
+ * unrelated dim() of somebody's own keeps its own behaviour.
+ */
+bool isFallbackDim(const UserModule& module)
+{
+  static const std::vector<std::string> signature{"label", "value", "from", "to", "units"};
+  if (module.name != "dim" || module.parameters.size() != signature.size()) {
+    return false;
+  }
+  for (size_t i = 0; i < signature.size(); ++i) {
+    if (module.parameters[i]->getName() != signature[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+}  // namespace
+
 void LocalScope::addModule(const std::shared_ptr<class UserModule>& module)
 {
   assert(module);
+  if (isFallbackDim(*module)) {
+    // Still recorded for AST serialization: the definition is really there in
+    // the source, and --export-format ast should say so.
+    this->astModules.emplace_back(module->name, module);
+    return;
+  }
   this->modules.insert_or_assign(Identifier(module->name), module);
   this->astModules.emplace_back(module->name, module);
 }

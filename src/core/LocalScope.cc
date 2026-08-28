@@ -33,13 +33,21 @@ namespace {
  * and letting the builtin stand is the whole of the guarded dispatch: same
  * source, same result, better channel.
  *
- * Matched on the full parameter list rather than the name alone, so an
- * unrelated dim() of somebody's own keeps its own behaviour.
+ * Matched on the defining FILE as well as the full parameter list. The
+ * signature alone is a weak guard: it decides what somebody else's module
+ * means from its shape, and a module that matches by accident would be stood
+ * aside for and its body never run -- a silent wrong answer, which is the
+ * failure mode this whole channel exists to remove. location() is populated at
+ * addModule time and names the included file, so the shim is recognised and
+ * nothing else is.
  */
 bool isFallbackDim(const UserModule& module)
 {
   static const std::vector<std::string> signature{"label", "value", "from", "to", "units"};
   if (module.name != "dim" || module.parameters.size() != signature.size()) {
+    return false;
+  }
+  if (module.location().filePath().filename() != "native-std.scad") {
     return false;
   }
   for (size_t i = 0; i < signature.size(); ++i) {

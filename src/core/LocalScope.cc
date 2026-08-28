@@ -33,20 +33,23 @@ namespace {
  * of both. Recognising the definition and letting the builtin stand is the
  * whole of the guarded dispatch.
  *
- * Matched on the signature rather than the name alone, and the check runs once
- * per definition rather than once per call.
+ * The body cannot be part of the match: the parser registers a module before it
+ * reads its body, so there is nothing to look at yet. The file it was defined
+ * in is known, though, and that is the sharper question anyway -- not "does
+ * this look like the shim" but "is this the shim". So the substitution is
+ * gated on the definition coming out of native-std.scad, and a part(name) of
+ * somebody's own keeps its body and runs it.
  *
- * The body cannot be part of the match: the parser registers a module before
- * it reads its body, so there is nothing to look at yet. That leaves the
- * signature carrying the whole distinction, and part(name) is a likelier name
- * for somebody's own module than dim(label, value, from, to, units) was --
- * a module of that exact shape doing something else would be stood aside for.
- * native-std.scad says so where an author would read it.
+ * Matched on the basename, because the shim is found wherever the library path
+ * or the model's own directory puts it, and on the signature too, so a future
+ * native-std.scad can carry an unrelated part() without this silently
+ * swallowing it. The check runs once per definition rather than once per call.
  */
 bool isFallbackPart(const UserModule& module)
 {
   return module.name == "part" && module.parameters.size() == 1 &&
-         module.parameters[0]->getName() == "name";
+         module.parameters[0]->getName() == "name" &&
+         module.location().filePath().filename() == "native-std.scad";
 }
 
 }  // namespace

@@ -31,6 +31,7 @@ PartRegistry& PartRegistry::instance()
 void PartRegistry::clear()
 {
   this->names_.clear();
+  this->observed_.clear();
   this->didSplit_ = false;
   // synthetic_ is deliberately not released here: the nodes that point at
   // those instantiations belong to the tree of the run that made them, and a
@@ -114,17 +115,21 @@ void walk(const std::shared_ptr<AbstractNode>& node, const Transform3d& matrix, 
       continue;
     }
 
-    if (w.mode == PartRegistry::Mode::split) {
+    if (w.mode != PartRegistry::Mode::strip) {
       if (unionPure) {
         w.hoisted->push_back({part, matrix, hasColor, color});
-        continue;
-      }
-      if (!w.warned) {
+        // Only a split takes the part out of the tree; an observer leaves the
+        // tree exactly as a strip would and copies the part off to the side.
+        if (w.mode == PartRegistry::Mode::split) continue;
+      } else if (!w.warned) {
         w.warned = true;
         LOG(message_group::Warning, part->modinst->location(), "",
             "part(%1$s) is not separable: it is combined with its siblings by something "
-            "other than a union, so its geometry stays with the untagged part of the model",
-            part->partName);
+            "other than a union, so %2$s",
+            part->partName,
+            w.mode == PartRegistry::Mode::split
+              ? "its geometry stays with the untagged part of the model"
+              : "it is not reported on its own");
       }
     }
 
@@ -136,6 +141,73 @@ void walk(const std::shared_ptr<AbstractNode>& node, const Transform3d& matrix, 
   }
 
   node->children = std::move(rebuilt);
+}
+
+/*
+ * Puts a part's children back under the transform and colour it used to sit
+ * inside, so the subtree stands on its own.
+ *
+ * The transforms are collapsed into one multmatrix because that is exactly
+ * what nesting them means, and only the innermost colour is kept because that
+ * is the one OpenSCAD would have painted the part with. Colours written inside
+ * the part are untouched -- the subtree goes across whole.
+ */
+std::shared_ptr<AbstractNode> place(const Hoisted& item,
+                                    std::vector<std::shared_ptr<AbstractNode>> children,
+                                    std::vector<std::unique_ptr<ModuleInstantiation>>& synthetic)
+{
+  auto payload = std::make_shared<GroupNode>(item.node->modinst, "part");
+  payload->children = std::move(children);
+
+  std::shared_ptr<AbstractNode> wrapped = payload;
+  if (item.hasColor) {
+    synthetic.push_back(std::make_unique<ModuleInstantiation>("color"));
+    auto tint = std::make_shared<ColorNode>(synthetic.back().get());
+    tint->color = item.color;
+    tint->children.push_back(wrapped);
+    wrapped = tint;
+  }
+  if (!item.matrix.matrix().isIdentity()) {
+    synthetic.push_back(std::make_unique<ModuleInstantiation>("multmatrix"));
+    auto placed = std::make_shared<TransformNode>(synthetic.back().get(), "multmatrix");
+    placed->matrix = item.matrix;
+    placed->children.push_back(wrapped);
+    wrapped = placed;
+  }
+  return wrapped;
+}
+
+/*
+ * Assembles one standalone node per distinct name, sharing its subtrees with
+ * the tree that is about to be rendered.
+ *
+ * Sharing is what makes measuring the parts nearly free: the geometry stage
+ * caches by the id string of a subtree, so everything under a part has already
+ * been answered for by the time the model itself has been rendered, and only
+ * the union at the top of each part is new work.
+ */
+void buildObserved(const std::vector<Hoisted>& hoisted,
+                   std::vector<PartRegistry::Observed>& observed,
+                   std::vector<std::unique_ptr<ModuleInstantiation>>& synthetic)
+{
+  for (const auto& item : hoisted) {
+    auto placed = place(item, item.node->children, synthetic);
+
+    // Two tags with the same name are one part: a part is a thing you print,
+    // not a call site.
+    const auto same =
+      std::find_if(observed.begin(), observed.end(), [&](const PartRegistry::Observed& seen) {
+        return seen.name == item.node->partName;
+      });
+    if (same != observed.end()) {
+      same->node->children.push_back(placed);
+      continue;
+    }
+    synthetic.push_back(std::make_unique<ModuleInstantiation>("group"));
+    auto object = std::make_shared<GroupNode>(synthetic.back().get(), "part");
+    object->children.push_back(placed);
+    observed.push_back({item.node->partName, object});
+  }
 }
 
 }  // namespace
@@ -154,36 +226,18 @@ void PartRegistry::resolve(const std::shared_ptr<AbstractNode>& root)
     return;
   }
 
-  /*
-   * Rebuild each hoisted part where the root can see it, under the transform
-   * and colour it used to sit inside.
-   *
-   * The transforms are collapsed into one multmatrix because that is exactly
-   * what nesting them means, and only the innermost colour is kept because
-   * that is the one OpenSCAD would have painted the part with. Colours written
-   * inside the part are untouched -- the subtree goes across whole.
-   */
+  if (this->mode_ == Mode::observe) {
+    buildObserved(hoisted, this->observed_, this->synthetic_);
+    return;
+  }
+
+  // Rebuild each hoisted part where the root can see it.
   std::vector<std::shared_ptr<AbstractNode>> objects;
   for (auto& item : hoisted) {
-    auto payload = std::make_shared<GroupNode>(item.node->modinst, "part");
-    payload->children = std::move(item.node->children);
-
-    std::shared_ptr<AbstractNode> wrapped = payload;
+    auto wrapped = place(item, std::move(item.node->children), this->synthetic_);
     if (item.hasColor) {
-      this->synthetic_.push_back(std::make_unique<ModuleInstantiation>("color"));
-      auto tint = std::make_shared<ColorNode>(this->synthetic_.back().get());
-      tint->color = item.color;
-      tint->children.push_back(wrapped);
-      wrapped = tint;
       item.node->hasColor = true;
       item.node->color = item.color;
-    }
-    if (!item.matrix.matrix().isIdentity()) {
-      this->synthetic_.push_back(std::make_unique<ModuleInstantiation>("multmatrix"));
-      auto placed = std::make_shared<TransformNode>(this->synthetic_.back().get(), "multmatrix");
-      placed->matrix = item.matrix;
-      placed->children.push_back(wrapped);
-      wrapped = placed;
     }
 
     item.node->children.clear();

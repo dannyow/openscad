@@ -62,9 +62,33 @@ public:
     // Tags are recorded and then removed without a trace. The default, and
     // what every render that is not asking for the parts separately gets.
     strip,
+    // Strip, plus a standalone copy of each part assembled off to the side.
+    //
+    // For a consumer that wants to *measure* the parts while the model still
+    // exports the mesh it always did: --export-metrics is asked for alongside
+    // an STL, and an STL written from a split tree is a different file. The
+    // copies share their subtrees with the tree that gets exported -- only the
+    // wrappers around them are new -- so the geometry stage answers for them
+    // out of the cache it filled rendering the model.
+    //
+    // Sharing is also where this differs from a split: a part tagged inside
+    // another part is reported on its own and counted in the outer part too.
+    // The split can exclude it because it takes the inner part out of the
+    // outer one's subtree; here that subtree is the one being exported, and
+    // nothing may be taken out of it. Both parts are still reported, so the
+    // difference is that nested parts do not partition -- which is what
+    // "everything tagged inside this part" means, and is only reachable by
+    // nesting part() inside part(), which little does.
+    observe,
     // Tags are recorded and each part is hoisted to the top of the tree as its
     // own object, so the geometry stage yields one geometry per part.
     split,
+  };
+
+  /*! A part lifted out for measuring: its name, and the node to evaluate. */
+  struct Observed {
+    std::string name;
+    std::shared_ptr<AbstractNode> node;
   };
 
   static PartRegistry& instance();
@@ -74,6 +98,12 @@ public:
 
   /*! The part names, in the order the tags appear in the tree. */
   [[nodiscard]] const std::vector<std::string>& names() const { return names_; }
+
+  /*!
+   * The standalone parts Mode::observe assembled, one per distinct name, in
+   * the order the tags appear. Empty in every other mode.
+   */
+  [[nodiscard]] const std::vector<Observed>& observed() const { return observed_; }
 
   /*!
    * True once resolve() has actually split a tree: the geometry stage reads
@@ -99,6 +129,7 @@ private:
   Mode mode_ = Mode::strip;
   bool didSplit_ = false;
   std::vector<std::string> names_;
+  std::vector<Observed> observed_;
   // Owns the instantiation the synthesised wrapper nodes point at. Nodes hold
   // a raw pointer to theirs and expect it to outlive them; the ones the parser
   // made are owned by the AST, and these have nowhere else to live.

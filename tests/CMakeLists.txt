@@ -1012,6 +1012,13 @@ add_cmdline_test(native-inert-stl-tagged    EXPERIMENTAL OPENSCAD SUFFIX stl FIL
 add_cmdline_test(native-inert-binstl        EXPERIMENTAL OPENSCAD SUFFIX stl FILES ${NATIVE_DIR}/plain/inert.scad ARGS --enable=predictible-output --render --export-format binstl)
 add_cmdline_test(native-inert-binstl-tagged EXPERIMENTAL OPENSCAD SUFFIX stl FILES ${NATIVE_DIR}/tagged/inert.scad EXPECTEDDIR native-inert-binstl ARGS --enable=predictible-output --render --export-format binstl)
 
+# The guarded dispatch, from the side that must not fire. user-modules.scad is
+# somebody else's model that defines dim() and part() of its own, with exactly
+# the signatures the shim uses -- so only the file check tells them apart. The
+# echoes in the golden are there if and only if those definitions kept their
+# bodies.
+add_cmdline_test(echo OPENSCAD SUFFIX echo FILES ${NATIVE_DIR}/user-modules.scad)
+
 # Trivial Export/Import files: Sanity-checks bidirectional file format import/export
 set(SIMPLE_EXPORT_IMPORT_2D_FILES ${TEST_SCAD_DIR}/misc/square10.scad)
 set(SIMPLE_EXPORT_IMPORT_3D_FILES ${TEST_SCAD_DIR}/misc/cube10.scad)

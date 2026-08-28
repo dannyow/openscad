@@ -9,17 +9,17 @@
 # <outfile> for the framework's JSON comparison.
 #
 # It exists for the same reason native_metrics_test.py does: the document is
-# made of measurements. An intersection volume comes out of a boolean over
-# floating point coordinates, and its last digit belongs to the compiler and
-# the CPU as much as to the model. So the volumes are rounded here -- to four
-# decimals, far finer than any of these models is interesting to and far
-# coarser than the noise -- and anything within a nanometre of zero is snapped
-# to zero, which is what a pair of parts that share a face rather than a volume
-# produces.
+# made of measurements. An intersection volume, a shared area and a distance
+# all come out of arithmetic over floating point coordinates, and their last
+# digits belong to the compiler and the CPU as much as to the model. So the
+# numbers are rounded here -- to four decimals, far finer than any of these
+# models is interesting to and far coarser than the noise -- and anything
+# within a nanometre of zero is snapped to zero, which is what a pair of parts
+# sharing a face rather than a volume reports as its volume.
 #
-# The booleans are the point, so `touching` is compared unrounded: it is the
-# threshold's verdict, and a golden that could not hold it would be pinning the
-# arithmetic and not the answer.
+# `relation` is what the whole channel is for, so it is compared as it comes:
+# it is the word a person and a tool have to agree on, and a golden that could
+# not hold it would be pinning the arithmetic and not the answer.
 
 import argparse
 import json

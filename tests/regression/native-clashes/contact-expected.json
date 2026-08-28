@@ -1,0 +1,11 @@
+{
+  "pairs": [
+    {
+      "a": "outer",
+      "b": "inner",
+      "contact_area_mm2": 240.0,
+      "overlap_mm3": 0.0,
+      "relation": "contact"
+    }
+  ]
+}

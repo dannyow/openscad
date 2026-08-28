@@ -1,0 +1,11 @@
+{
+  "pairs": [
+    {
+      "a": "fixed",
+      "b": "floating",
+      "gap_mm": 0.5,
+      "overlap_mm3": 0.0,
+      "relation": "clear"
+    }
+  ]
+}

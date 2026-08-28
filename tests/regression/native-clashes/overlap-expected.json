@@ -3,20 +3,22 @@
     {
       "a": "left",
       "b": "right",
-      "touching": true,
-      "volume_mm3": 200.0
+      "overlap_mm3": 200.0,
+      "relation": "overlap"
     },
     {
       "a": "left",
       "b": "abutting",
-      "touching": false,
-      "volume_mm3": 0.0
+      "gap_mm": 8.0,
+      "overlap_mm3": 0.0,
+      "relation": "clear"
     },
     {
       "a": "right",
       "b": "abutting",
-      "touching": false,
-      "volume_mm3": 0.0
+      "contact_area_mm2": 100.0,
+      "overlap_mm3": 0.0,
+      "relation": "contact"
     }
   ]
 }

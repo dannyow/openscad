@@ -3,8 +3,9 @@
     {
       "a": "shell",
       "b": "pin",
-      "touching": false,
-      "volume_mm3": 0.0
+      "gap_mm": 2.0,
+      "overlap_mm3": 0.0,
+      "relation": "clear"
     }
   ]
 }

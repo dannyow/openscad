@@ -1079,18 +1079,28 @@ endif()
 # --export-clashes. Same driver shape as --export-metrics, and same reason: an
 # intersection volume is a measurement.
 #
-# overlap.scad is the one model here with an answer that can be worked out on
-# paper -- two 10 mm cubes overlapping by 2 mm share 200 mm3 exactly -- so it
-# is what says these numbers are the solids' and not a plausible-looking
-# function of them. It also carries the two cases that are not clashes and must
-# not read as one: a disjoint pair, and a pair sharing a face, which is the
-# normal state of an assembly and the reason the threshold exists at all.
+# Every model here has an answer that can be worked out on paper, because the
+# point of the channel is that the word it reports matches what a person sees.
+#
+# overlap.scad carries one pair of each relation -- 200 mm3 of interference, a
+# 100 mm2 shared face, and 8 mm of air. Two of those three share exactly 0 mm3,
+# so it is also what says the relations come from the geometry and not from the
+# volume alone.
+#
+# contact.scad is the other way a contact reaches the backend: two exact
+# complements, whose intersection comes back as a shell with faces and no
+# thickness rather than as nothing at all. 240 mm2, by hand. The reference
+# miniature's white and black plates are this shape, and used to read "clear".
+#
+# clearance.scad is the 0.5 mm a print-in-place mechanism runs on: the pair
+# that must read clear, with the gap said out loud, off geometry whose shared
+# volume is identical to the contact cases'.
 #
 # parts.scad is a real two-part assembly whose parts are apart, and
 # no-parts.scad has nothing tagged: fewer than two parts is an empty pairs
 # array, not a failure, so that a caller can run this over a directory without
 # knowing which of the models are assemblies.
-add_cmdline_test(native-clashes SCRIPT ${NATIVE_CLASHES_TEST_PY} SUFFIX json FILES ${NATIVE_DIR}/overlap.scad ${NATIVE_DIR}/parts.scad ${NATIVE_DIR}/no-parts.scad ARGS ${OPENSCAD_EXE_ARG} --enable=predictible-output --render)
+add_cmdline_test(native-clashes SCRIPT ${NATIVE_CLASHES_TEST_PY} SUFFIX json FILES ${NATIVE_DIR}/overlap.scad ${NATIVE_DIR}/contact.scad ${NATIVE_DIR}/clearance.scad ${NATIVE_DIR}/parts.scad ${NATIVE_DIR}/no-parts.scad ARGS ${OPENSCAD_EXE_ARG} --enable=predictible-output --render)
 
 # The same model through the other route to the parts: a 3MF export splits the
 # tree along the tags, every other format intersects copies assembled beside a

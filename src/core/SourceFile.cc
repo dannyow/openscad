@@ -40,6 +40,7 @@
 #include "core/AST.h"
 #include "core/Context.h"
 #include "core/EvaluationSession.h"
+#include "core/Part.h"
 #include "core/ScopeContext.h"
 #include "core/ScriptProfile.h"
 #include "core/SourceFileCache.h"
@@ -192,6 +193,13 @@ std::shared_ptr<AbstractNode> SourceFile::instantiate(
    */
   const ScriptProfile::ScopedRun profile_run;
 
+  /*
+   * Cleared here rather than after the run, because the part nodes the walk
+   * below rewrites belong to the tree this call returns, and the GUI keeps
+   * that tree alive while it evaluates the next one.
+   */
+  PartRegistry::instance().clear();
+
   auto node = std::make_shared<RootNode>();
   try {
     ContextHandle<FileContext> file_context{Context::create<FileContext>(context, this)};
@@ -203,6 +211,13 @@ std::shared_ptr<AbstractNode> SourceFile::instantiate(
     // LOG(message_group::NONE,,e.what()); //please output the message before throwing the exception
     *resulting_file_context = nullptr;
   }
+
+  /*
+   * Every consumer of the tree -- CLI export, GUI render, tests -- comes
+   * through here, so this is the one place where the part tags can be read and
+   * taken back out before anything downstream can see them.
+   */
+  PartRegistry::instance().resolve(node);
 
   if (ScriptProfile::enabled && !ScriptProfile::instance().empty()) {
     ScriptProfile::documentRoot = this->modulePath();

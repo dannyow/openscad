@@ -1028,6 +1028,7 @@ set(CORE_SOURCES
   src/core/node_clone.cc
   src/core/ModuleInstantiation.cc
   src/core/NodeDumper.cc
+  src/core/Part.cc
   src/core/NodeVisitor.cc
   src/core/OffsetNode.cc
   src/core/Parameters.cc

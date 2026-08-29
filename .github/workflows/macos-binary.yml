@@ -52,6 +52,18 @@ jobs:
         # for this fork.
         run: ./scripts/macosx-build-homebrew.sh qt6
 
+      # Upstream's test workflows build without ccache on purpose: a cold
+      # compile is part of what they are checking. This one is not checking the
+      # build, it is producing a binary on every push, and recompiling all of
+      # OpenSCAD to change a comment is most of the wall clock. Restored by
+      # prefix, so a run picks up the nearest previous cache and saves its own.
+      - name: Restore the compiler cache
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ccache
+          key: ccache-macos15-arm64-${{ github.sha }}
+          restore-keys: ccache-macos15-arm64-
+
       - name: Configure
         run: |
           cmake -B build -G Ninja \
@@ -60,12 +72,18 @@ jobs:
             -DCMAKE_UNITY_BUILD=OFF \
             -DEXPERIMENTAL=ON \
             -DSNAPSHOT=ON \
-            -DUSE_CCACHE=OFF \
+            -DUSE_CCACHE=ON \
             -DUSE_BUILTIN_OPENCSG=ON \
             -DENABLE_TESTS=ON
 
       - name: Build
         run: cmake --build build -j$(sysctl -n hw.ncpu)
+
+      # Says whether the cache above is earning its place. A run whose hit rate
+      # is near zero is paying for the restore and getting nothing back, which
+      # is worth seeing rather than guessing at.
+      - name: Compiler cache statistics
+        run: ccache --show-stats
 
       # The channels are what this fork adds, so they are what gates the
       # artifact. Fast and deterministic; the full suite is thousands of

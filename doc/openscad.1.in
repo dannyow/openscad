@@ -140,6 +140,44 @@ Configure the parameter range check for builtin modules
 .B \-\-info
 Show which versions of libraries were used to compile the program, and which
 OpenGL details are discovered.
+.SH ANNOTATION CHANNELS
+.PP
+This build answers questions about the model itself, alongside the export. The
+channels are read-only: a model that uses them exports the same mesh it always
+did, and renders unchanged on a stock OpenSCAD.
+.PP
+Two of them are driven by builtin modules \fBdim()\fP and \fBpart()\fP. So that a
+model keeps rendering elsewhere, it includes \fBnative-std.scad\fP, which defines
+both in plain OpenSCAD and waives them with
+\fB__native_fallbacks__ = ["dim", "part"];\fP \- every waived name this binary
+implements natively is left unbound, so calls reach the builtin. A module of
+your own by either name is never waived and always keeps its body; asking for a
+channel whose name you have taken warns and records nothing. See
+\fIdoc/native-extensions.md\fP.
+.TP
+\fB\-\-export-meta\fP \fIfile\fP
+Write the \fBdim()\fP records as JSON: label, value, units, anchor points in
+export coordinates, and source location, together with the per-phase render
+timings and a \fBchannels\fP object saying which channels actually fired. Use
+\fB\-\fP for standard output.
+.TP
+\fB\-\-parts\fP \fIlist\fP|\fIoff\fP
+Exporting 3MF writes one named object per \fBpart()\fP by default, instead of a
+single fused mesh, which a slicer opens as a multi\-part project. \fBoff\fP
+fuses them, giving the mesh every other format produces. \fBlist\fP asks only
+for the part names, writes them to standard output, and skips the geometry
+stage entirely.
+.TP
+\fB\-\-export-metrics\fP \fIfile\fP
+Write what the geometry backend measured, as JSON: volume, surface area,
+bounding box, centroid, triangle and vertex counts, genus, and whether the
+solid is manifold. Reported once for the whole model under \fBoverall\fP, and
+once per \fBpart()\fP under \fBparts\fP. Use \fB\-\fP for standard output.
+.TP
+\fB\-\-export-clashes\fP \fIfile\fP
+Write, as JSON, how each pair of \fBpart()\fPs stands relative to the other:
+\fBoverlap\fP with the shared volume, \fBcontact\fP with the touching area, or
+\fBclear\fP with the distance between them. Use \fB\-\fP for standard output.
 .SH COMMAND LINE EXAMPLES
 .PP
 

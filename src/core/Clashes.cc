@@ -35,11 +35,11 @@ namespace {
  * reported for it is whichever way the triangulation of a degenerate shell
  * happened to fall -- it can even come out negative.
  *
- * Measured, on the two models this was built against: the reference miniature's
- * white and black plates, which are exact complements across one plane, come
- * out at -2.4e-12 mm3, and two 10 mm cubes sharing a face come out at exactly
- * 0. A real interference on the same model -- its head sunk half a millimetre
- * into its own deck -- is 0.227 mm3. Eleven orders of magnitude separate them.
+ * Measured, on the two models this was built against: a pair of plates that
+ * are exact complements across one plane comes out at -2.4e-12 mm3, and two
+ * 10 mm cubes sharing a face come out at exactly 0. A real interference on the
+ * same model -- one part sunk half a millimetre into another -- is 0.227 mm3.
+ * Eleven orders of magnitude separate them.
  *
  * 1e-6 mm3 is a cube ten micrometres on a side: three orders of magnitude
  * below anything a 0.4 mm nozzle can express, and six above the noise. It is

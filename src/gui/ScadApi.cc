@@ -175,13 +175,13 @@ void ScadApi::correctUserVarNamesForCompletionFromSourceFile(const SourceFile *s
 
   if (flagAutoCompleteIncludeModules) {
     for (const auto& [fnname, fn] : sourceFile->scope->getUserModules()) {
-      userVariableNames << QString::fromStdString(fnname);
+      userVariableNames << QString::fromStdString(fnname.str());
     }
   }
 
   if (flagAutoCompleteIncludeModules) {
     for (const auto& [modname, mod] : sourceFile->scope->getUserFunctions()) {
-      userVariableNames << QString::fromStdString(modname);
+      userVariableNames << QString::fromStdString(modname.str());
     }
   }
 

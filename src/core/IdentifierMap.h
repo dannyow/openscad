@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -72,6 +73,62 @@ public:
   }
 
   size_t size() const { return count; }
+
+  /*
+   * Iteration over the occupied slots, in table order.
+   *
+   * The table is open-addressed and mostly empty by construction, so a bare
+   * vector iterator would hand out the holes. This one steps over them. Order
+   * follows the interned index and is not the insertion order -- callers that
+   * need a sequence have one already, in the AST lists.
+   *
+   * This exists for the few places that ask the scope what it defines, such as
+   * the editor's autocomplete. It is not on any hot path.
+   */
+  class const_iterator
+  {
+  public:
+    using Slot = std::pair<Identifier, T>;
+    using iterator_category = std::forward_iterator_tag;
+    using value_type = Slot;
+    using reference = const Slot&;
+    using pointer = const Slot *;
+    using difference_type = std::ptrdiff_t;
+
+    const_iterator(typename std::vector<Slot>::const_iterator position,
+                   typename std::vector<Slot>::const_iterator last)
+      : position(position), last(last)
+    {
+      skipEmpty();
+    }
+
+    reference operator*() const { return *position; }
+    pointer operator->() const { return &*position; }
+
+    const_iterator& operator++()
+    {
+      ++position;
+      skipEmpty();
+      return *this;
+    }
+
+    bool operator==(const const_iterator& other) const { return position == other.position; }
+    bool operator!=(const const_iterator& other) const { return position != other.position; }
+
+  private:
+    void skipEmpty()
+    {
+      while (position != last && position->first.empty()) {
+        ++position;
+      }
+    }
+
+    typename std::vector<Slot>::const_iterator position;
+    typename std::vector<Slot>::const_iterator last;
+  };
+
+  const_iterator begin() const { return {table.begin(), table.end()}; }
+  const_iterator end() const { return {table.end(), table.end()}; }
 
 private:
   static constexpr size_t initial_capacity = 8;

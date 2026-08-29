@@ -12,6 +12,7 @@
 #include "core/Builtins.h"
 #include "core/Identifier.h"
 #include "core/ModuleInstantiation.h"
+#include "core/NativeFallbacks.h"
 #include "core/Parameters.h"
 #include "core/TransformNode.h"
 #include "core/Value.h"
@@ -139,8 +140,18 @@ void export_meta(std::ostream& stream, const RenderStatistic& statistic)
     }
   }
 
+  /*
+   * Which channels actually fired, so a caller can assert on it instead of
+   * inferring health from an empty list. An absent dim record and a displaced
+   * dim() builtin look identical in "dims"; here they do not.
+   */
+  nlohmann::json channels;
+  channels["dim"] = NativeFallbacks::instance().channelActive("dim");
+  channels["part"] = NativeFallbacks::instance().channelActive("part");
+
   nlohmann::json meta;
   meta["dims"] = std::move(dims);
+  meta["channels"] = std::move(channels);
   meta["phases"] = std::move(phases);
   stream << meta << "\n";
 }

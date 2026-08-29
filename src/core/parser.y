@@ -39,6 +39,7 @@
 #include "core/SourceFile.h"
 #include "core/UserModule.h"
 #include "core/ModuleInstantiation.h"
+#include "core/NativeFallbacks.h"
 #include "core/Assignment.h"
 #include "core/Expression.h"
 #include "core/function.h"
@@ -807,6 +808,14 @@ bool parse(SourceFile *&file, const std::string& text, const std::string &filena
   }
 
   parsingMainFile = mainFilePath == filepath;
+  /*
+   * The fallback findings describe one source tree, so they are dropped when
+   * its root is (re)read -- a used library is parsed later, on its own, and
+   * must not wipe what the main file already established.
+   */
+  if (parsingMainFile) {
+    NativeFallbacks::instance().clear();
+  }
   fs::path parser_sourcefile = fs::path(filepath).generic_string();
   lexer_set_parser_sourcefile(parser_sourcefile);
 
@@ -839,6 +848,12 @@ bool parse(SourceFile *&file, const std::string& text, const std::string &filena
 
   parser_error_pos = -1;
   parser_input_buffer = nullptr;
+  /*
+   * The scope is complete now, so a __native_fallbacks__ declaration can be
+   * read whether it was written above the definitions it speaks for or below
+   * them.
+   */
+  rootfile->scope->resolveNativeFallbacks();
   scope_stack.pop();
   assert(scope_stack.size()==0);
 

@@ -1,5 +1,5 @@
 // The reference mesh for the inertness test: the model as it would be written
-// without any native annotation at all.
+// without any annotation at all.
 //
 // Its counterpart native/tagged/inert.scad is the same model with dim() and
 // part() added, and shares this file's expected output -- so the tests fail

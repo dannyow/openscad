@@ -1,0 +1,1 @@
+WARNING: --export-clashes was requested, but part() is defined as a user module here and shadows the native implementation, so no part() calls were recorded. If that definition is a portability fallback, declare it with __native_fallbacks__ = ["part"]; in file shadowed-part.scad, line 12

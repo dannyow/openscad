@@ -33,6 +33,21 @@ public:
   bool hasChildren() const { return !(moduleInstantiations.empty()); }
 
   /**
+   * @brief Settle which definitions here stand aside for a builtin
+   *
+   * A model that calls a native extension ships a plain-OpenSCAD definition of
+   * the same name so it still renders on a stock binary, and declares what it
+   * has done with `__native_fallbacks__ = ["dim", "part"];`. Every declared
+   * name this binary implements natively is left unbound, so calls reach the
+   * builtin; everything else keeps its body and runs it.
+   *
+   * Runs once the scope is complete, because the declaration may be parsed
+   * after the definitions it speaks for. Called on a file's own scope, so a
+   * declaration is read where it was written and cannot reach into a caller.
+   */
+  void resolveNativeFallbacks();
+
+  /**
    * @brief Search corresponding environment of name for type
    *
    * FYI can only find `function x()` not `x = function ()`

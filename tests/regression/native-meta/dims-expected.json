@@ -60,6 +60,10 @@
       "value": 4.0
     }
   ],
+  "channels": {
+    "dim": true,
+    "part": true
+  },
   "phases": {
     "export_ms": "<ms>",
     "geometry_ms": "<ms>",

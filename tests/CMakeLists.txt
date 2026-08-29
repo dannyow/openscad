@@ -1017,9 +1017,10 @@ add_cmdline_test(native-inert-binstl-tagged EXPERIMENTAL OPENSCAD SUFFIX stl FIL
 
 # The guarded dispatch, from the side that must not fire. user-modules.scad is
 # somebody else's model that defines dim() and part() of its own, with exactly
-# the signatures the shim uses -- so only the file check tells them apart. The
-# echoes in the golden are there if and only if those definitions kept their
-# bodies. The same group carries the warning a non-numeric dim() has to raise.
+# the signatures the shim uses -- and no waiver, which is the only thing that
+# separates them. The echoes in the golden are there if and only if those
+# definitions kept their bodies. The same group carries the warning a
+# non-numeric dim() has to raise.
 add_cmdline_test(echo OPENSCAD SUFFIX echo FILES ${NATIVE_DIR}/user-modules.scad ${NATIVE_DIR}/dim-not-a-number.scad)
 
 # --parts list, which is a question about the source rather than an export, so
@@ -1028,7 +1029,22 @@ add_cmdline_test(echo OPENSCAD SUFFIX echo FILES ${NATIVE_DIR}/user-modules.scad
 # for untagged geometry. Both models include the shim, so a pass also says the
 # builtin was the thing that ran -- the guarded dispatch from the side that
 # must fire.
-add_cmdline_test(native-parts-list OPENSCAD SUFFIX txt STDIO FILES ${NATIVE_DIR}/parts.scad ${NATIVE_DIR}/no-parts.scad ARGS --parts list)
+add_cmdline_test(native-parts-list OPENSCAD SUFFIX txt STDIO FILES ${NATIVE_DIR}/parts.scad ${NATIVE_DIR}/no-parts.scad ${NATIVE_DIR}/renamed-fallbacks.scad ARGS --parts list)
+
+# The waiver, from the side that reports rather than acts. shadowed-part.scad
+# defines a part() of its own and declares nothing, so the module keeps its
+# body and the channel cannot fire -- and asking for a channel that needs
+# part() anyway has to say so. The echo export writes the log, so the golden
+# holds the warning itself: what was asked for, where the name was taken, and
+# the way out of it.
+add_cmdline_test(echo OPENSCAD SUFFIX echo FILES ${NATIVE_DIR}/shadowed-part.scad ARGS --export-clashes /dev/null)
+
+# The same model with nothing asked of it. Their part() translates its child,
+# so the mesh is the proof the body ran: if the builtin ever won a name it was
+# not offered, the cube moves back to the origin and this fails. It is also
+# the silence test -- a model is not to be nagged about a name it is entitled
+# to use.
+add_cmdline_test(native-shadowed-stl EXPERIMENTAL OPENSCAD SUFFIX stl FILES ${NATIVE_DIR}/shadowed-part.scad ARGS --enable=predictible-output --render)
 
 # 3MF is the one format that can carry the parts as what they are. The
 # framework unpacks the .3mf and compares the model XML inside, pinning UUIDs
@@ -1048,6 +1064,13 @@ endif()
 # registry is cleared between evaluations instead of accumulating them.
 add_cmdline_test(native-meta       SCRIPT ${NATIVE_META_TEST_PY} SUFFIX json FILES ${NATIVE_DIR}/dims.scad ${NATIVE_DIR}/dim-not-a-number.scad ARGS ${OPENSCAD_EXE_ARG} --enable=predictible-output --render)
 add_cmdline_test(native-meta-twice SCRIPT ${NATIVE_META_TEST_PY} SUFFIX json FILES ${NATIVE_DIR}/dims.scad EXPECTEDDIR native-meta ARGS ${OPENSCAD_EXE_ARG} --twice --enable=predictible-output --render)
+
+# What the document says when the names are taken. user-modules.scad defines
+# dim() and part() of its own and declares neither, so both channels are off;
+# "channels" is where that shows, and an empty "dims" alone could not tell it
+# apart from a model that simply has no dimensions. This is the field a tool
+# asserts on instead of inferring health from a count.
+add_cmdline_test(native-meta-shadowed SCRIPT ${NATIVE_META_TEST_PY} SUFFIX json FILES ${NATIVE_DIR}/user-modules.scad ARGS ${OPENSCAD_EXE_ARG} --enable=predictible-output --render)
 
 # --export-metrics. Driven by a script for the same reason --export-meta is,
 # one step further out: every value in this document is a measurement, and a
@@ -1089,8 +1112,8 @@ endif()
 #
 # contact.scad is the other way a contact reaches the backend: two exact
 # complements, whose intersection comes back as a shell with faces and no
-# thickness rather than as nothing at all. 240 mm2, by hand. The reference
-# miniature's white and black plates are this shape, and used to read "clear".
+# thickness rather than as nothing at all. 240 mm2, by hand. Complementary
+# plates in a real assembly are this shape, and used to read "clear".
 #
 # clearance.scad is the 0.5 mm a print-in-place mechanism runs on: the pair
 # that must read clear, with the gap said out loud, off geometry whose shared

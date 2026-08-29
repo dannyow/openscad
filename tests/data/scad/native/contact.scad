@@ -11,8 +11,8 @@
 // This is the case an intersection cannot answer by volume alone. Coordinates
 // the two parts reached by different arithmetic leave a shell with faces but
 // no thickness, whose volume comes back as float noise and can be negative,
-// so the answer has to come from the shell being there at all. The reference
-// miniature's white and black plates are this shape, at 2312 faces.
+// so the answer has to come from the shell being there at all. Complementary
+// plates in a real assembly are this shape, at 2312 faces.
 
 include <native-std.scad>
 

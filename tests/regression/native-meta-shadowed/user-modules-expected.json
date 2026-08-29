@@ -1,0 +1,13 @@
+{
+  "channels": {
+    "dim": false,
+    "part": false
+  },
+  "dims": [],
+  "phases": {
+    "export_ms": "<ms>",
+    "geometry_ms": "<ms>",
+    "parse_ms": "<ms>",
+    "script_ms": "<ms>"
+  }
+}

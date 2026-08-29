@@ -1030,6 +1030,7 @@ set(CORE_SOURCES
   src/core/Clashes.cc
   src/core/Metadata.cc
   src/core/Metrics.cc
+  src/core/NativeFallbacks.cc
   src/core/NodeDumper.cc
   src/core/Part.cc
   src/core/PartGeometry.cc

@@ -2,11 +2,12 @@
 // part() of its own.
 //
 // Both definitions are written with exactly the signature native-std.scad's
-// fallbacks use, which is the worst case on purpose: the only thing telling
-// them apart from the shim is the file they were defined in. If the guarded
-// dispatch ever went back to matching on the shape of the definition, the
-// builtins would stand in for these and the bodies below would never run --
-// this model would silently stop doing what it says.
+// fallbacks use, which is the worst case on purpose: nothing about their shape
+// separates them from the shim. What separates them is that this file declares
+// no waiver, so it never offered these names to anybody. If the dispatch ever
+// went back to inferring intent from the shape of a definition, the builtins
+// would stand in for these and the bodies below would never run -- this model
+// would silently stop doing what it says.
 //
 // The echoes are the whole assertion. They appear if and only if these
 // definitions kept their bodies.

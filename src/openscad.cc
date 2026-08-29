@@ -91,6 +91,7 @@
 #include "core/Context.h"
 #include "core/EvaluationSession.h"
 #include "core/Metadata.h"
+#include "core/NativeFallbacks.h"
 #include "core/Metrics.h"
 #include "core/Part.h"
 #include "core/RenderVariables.h"
@@ -440,6 +441,41 @@ int do_export(const CommandLine& cmd, const RenderVariables& render_variables, F
   PartRegistry::instance().setMode(split_parts     ? PartRegistry::Mode::split
                                    : observe_parts ? PartRegistry::Mode::observe
                                                    : PartRegistry::Mode::strip);
+
+  /*
+   * A user module bound over a native name is nobody's business but theirs --
+   * dim and part are ordinary words and somebody may have used them for years
+   * -- right up until they ask for the channel that name carries. Then the
+   * request and the source contradict each other, and reporting it here is the
+   * point: an empty metadata file next to a zero exit code is precisely the
+   * failure these channels exist to remove.
+   *
+   * Reported per channel, so a model with its own part() can still be asked
+   * for its dimensions.
+   */
+  {
+    std::string part_flags;
+    const auto note = [&part_flags](const char *flag) {
+      if (!part_flags.empty()) part_flags += ", ";
+      part_flags += flag;
+    };
+    if (cmd.partsMode == "list") {
+      note("--parts list");
+    } else if (split_parts) {
+      note("--parts");
+    }
+    if (!cmd.metricsFile.empty()) note("--export-metrics");
+    if (!cmd.clashesFile.empty()) note("--export-clashes");
+
+    if (!part_flags.empty()) {
+      NativeFallbacks::instance().warnIfShadowed("part", part_flags,
+                                                builtin_context->documentRoot());
+    }
+    if (!cmd.metaFile.empty()) {
+      NativeFallbacks::instance().warnIfShadowed("dim", "--export-meta",
+                                                builtin_context->documentRoot());
+    }
+  }
 
   {
     const RenderStatistic::ScopedPhase phase(renderStatistic, RenderStatistic::PHASE_EVALUATION);

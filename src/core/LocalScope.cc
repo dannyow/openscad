@@ -1,5 +1,6 @@
 #include "core/LocalScope.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <memory>
@@ -9,10 +10,14 @@
 #include <vector>
 
 #include "core/Assignment.h"
+#include "core/Builtins.h"
+#include "core/Expression.h"
 #include "core/ModuleInstantiation.h"
+#include "core/NativeFallbacks.h"
 #include "core/UserModule.h"
 #include "core/function.h"
 #include "core/node.h"
+#include "utils/printutils.h"
 
 void LocalScope::addModuleInst(const std::shared_ptr<ModuleInstantiation>& modinst)
 {
@@ -22,70 +27,45 @@ void LocalScope::addModuleInst(const std::shared_ptr<ModuleInstantiation>& modin
 
 namespace {
 
-/*
- * True for the pure-OpenSCAD fallback definition of dim() that native-std.scad
- * carries.
- *
- * A model that wants the metadata channel has to keep rendering on a stock
- * binary, so it ships a fallback that echoes instead. A user module shadows a
- * builtin, so left alone that fallback would also shadow ours -- and including
- * the shim would silently switch the feature off. Recognising the definition
- * and letting the builtin stand is the whole of the guarded dispatch: same
- * source, same result, better channel.
- *
- * Matched on the defining FILE as well as the full parameter list. The
- * signature alone is a weak guard: it decides what somebody else's module
- * means from its shape, and a module that matches by accident would be stood
- * aside for and its body never run -- a silent wrong answer, which is the
- * failure mode this whole channel exists to remove. location() is populated at
- * addModule time and names the included file, so the shim is recognised and
- * nothing else is.
- */
-bool isFallbackDim(const UserModule& module)
-{
-  static const std::vector<std::string> signature{"label", "value", "from", "to", "units"};
-  if (module.name != "dim" || module.parameters.size() != signature.size()) {
-    return false;
-  }
-  if (module.location().filePath().filename() != "native-std.scad") {
-    return false;
-  }
-  for (size_t i = 0; i < signature.size(); ++i) {
-    if (module.parameters[i]->getName() != signature[i]) {
-      return false;
-    }
-  }
-  return true;
-}
+const char *const FALLBACK_DECLARATION = "__native_fallbacks__";
 
 /*
- * True for the pure-OpenSCAD fallback definition of part() that
- * native-std.scad carries.
+ * The names a scope has offered as portability fallbacks.
  *
- * A model that tags its parts still has to render on a stock binary, so it
- * ships a definition that just passes its children through. But a user module
- * shadows a builtin, so left alone that fallback would also shadow ours -- and
- * including the shim would silently switch the tagging off, which is the worst
- * of both. Recognising the definition and letting the builtin stand is the
- * whole of the guarded dispatch.
- *
- * The body cannot be part of the match: the parser registers a module before it
- * reads its body, so there is nothing to look at yet. The file it was defined
- * in is known, though, and that is the sharper question anyway -- not "does
- * this look like the shim" but "is this the shim". So the substitution is
- * gated on the definition coming out of native-std.scad, and a part(name) of
- * somebody's own keeps its body and runs it.
- *
- * Matched on the basename, because the shim is found wherever the library path
- * or the model's own directory puts it, and on the signature too, so a future
- * native-std.scad can carry an unrelated part() without this silently
- * swallowing it. The check runs once per definition rather than once per call.
+ * Read straight off the AST rather than evaluated: this is a declaration, not
+ * a computation, and reading it at parse time is what lets the decision be
+ * made before anything is looked up. A list that is not written out in full is
+ * therefore not a list we can honour, and saying so is better than silently
+ * leaving the channel off -- the whole point of moving off the old
+ * filename-matched guard.
  */
-bool isFallbackPart(const UserModule& module)
+std::vector<std::string> declaredFallbacks(const AssignmentList& assignments)
 {
-  return module.name == "part" && module.parameters.size() == 1 &&
-         module.parameters[0]->getName() == "name" &&
-         module.location().filePath().filename() == "native-std.scad";
+  std::vector<std::string> names;
+  for (const auto& assignment : assignments) {
+    if (assignment->getName().str() != FALLBACK_DECLARATION) {
+      continue;
+    }
+    const auto *list = dynamic_cast<const Vector *>(assignment->getExpr().get());
+    if (!list) {
+      LOG(message_group::Warning, assignment->location(), "",
+          "%1$s must be a list of names written out in full, for example [\"dim\", \"part\"]. "
+          "It was ignored, so the fallbacks defined here stay in force.",
+          FALLBACK_DECLARATION);
+      continue;
+    }
+    for (const auto& child : list->getChildren()) {
+      const auto *name = dynamic_cast<const Literal *>(child.get());
+      if (name && name->isString()) {
+        names.push_back(name->toString());
+      } else {
+        LOG(message_group::Warning, assignment->location(), "",
+            "%1$s takes names written as strings; an entry that was not one has been ignored.",
+            FALLBACK_DECLARATION);
+      }
+    }
+  }
+  return names;
 }
 
 }  // namespace
@@ -93,14 +73,57 @@ bool isFallbackPart(const UserModule& module)
 void LocalScope::addModule(const std::shared_ptr<class UserModule>& module)
 {
   assert(module);
-  if (isFallbackDim(*module) || isFallbackPart(*module)) {
-    // Still recorded for AST serialization: the definition is really there in
-    // the source, and --export-format ast should say so.
-    this->astModules.emplace_back(module->name, module);
-    return;
-  }
+  /*
+   * Bound unconditionally. Whether a definition stands aside for a builtin is
+   * settled once the scope is complete -- see resolveNativeFallbacks() -- and
+   * cannot be decided here, because the declaration that waives it may not
+   * have been parsed yet.
+   */
   this->modules.insert_or_assign(Identifier(module->name), module);
   this->astModules.emplace_back(module->name, module);
+}
+
+void LocalScope::resolveNativeFallbacks()
+{
+  const std::vector<std::string> declared = declaredFallbacks(this->assignments);
+  const auto& builtinModules = Builtins::instance().getModules();
+
+  IdentifierMap<std::shared_ptr<UserModule>> rebound;
+  bool waived_any = false;
+
+  for (const auto& entry : this->astModules) {
+    const std::string& name = entry.first;
+    const bool native = builtinModules.find(Identifier(name)) != nullptr;
+    const bool offered = std::find(declared.begin(), declared.end(), name) != declared.end();
+
+    /*
+     * Offered as a fallback for a name we implement: leave it unbound so calls
+     * reach the builtin. A name offered that we do NOT implement binds
+     * normally, which is what lets a shim written for a later binary keep
+     * working on this one.
+     */
+    if (native && offered) {
+      NativeFallbacks::instance().recordWaived(name);
+      waived_any = true;
+      continue;
+    }
+
+    /*
+     * Bound over a name we implement, without offering itself. Perfectly
+     * legal -- it is their module and they are welcome to it -- and silent
+     * until somebody asks for the channel it displaced.
+     */
+    if (native) {
+      NativeFallbacks::instance().recordShadow(name, entry.second->location());
+    }
+    rebound.insert_or_assign(Identifier(name), entry.second);
+  }
+
+  /* Untouched unless something was actually waived, so the ordinary model
+   * pays nothing for a mechanism it never invoked. */
+  if (waived_any) {
+    this->modules = std::move(rebound);
+  }
 }
 
 void LocalScope::addFunction(const std::shared_ptr<class UserFunction>& func)

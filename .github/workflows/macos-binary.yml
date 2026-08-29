@@ -15,6 +15,10 @@ on:
       - main
   workflow_dispatch:
 
+# Needed to publish the snapshot release below; everything else here reads.
+permissions:
+  contents: write
+
 jobs:
   build:
     # Pinned rather than macos-latest: the runner's OS is what the Homebrew
@@ -131,3 +135,40 @@ jobs:
             OpenSCAD-macos15-arm64.zip.sha256
           retention-days: 30
           if-no-files-found: error
+
+      # The artifact above is for whoever is iterating on the fork: it needs a
+      # GitHub account to fetch, it expires, and nothing on the repository's
+      # front page says it exists. A release needs no account, does not expire,
+      # and is the only one of the two a visitor can actually find -- so that
+      # is where the build meant for other people lives.
+      #
+      # One rolling tag rather than a version per push: this is a snapshot of
+      # main, and saying so is more honest than implying a release cadence that
+      # does not exist.
+      - name: Publish the snapshot release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: snapshot
+          name: Latest macOS build (Apple Silicon)
+          prerelease: true
+          body: |
+            An unsigned build of `main`, for macOS 15 (Sequoia) and later on
+            Apple Silicon. Rebuilt on every push, so this is whatever `main`
+            currently says rather than a released version.
+
+            Built from commit ${{ github.sha }}.
+
+            Because it is unsigned, macOS refuses to open it until the
+            quarantine flag is cleared:
+
+            ```
+            unzip OpenSCAD-macos15-arm64.zip
+            xattr -dr com.apple.quarantine OpenSCAD.app
+            open OpenSCAD.app
+            ```
+
+            The command line binary is inside the bundle, at
+            `OpenSCAD.app/Contents/MacOS/OpenSCAD`.
+          files: |
+            OpenSCAD-macos15-arm64.zip
+            OpenSCAD-macos15-arm64.zip.sha256

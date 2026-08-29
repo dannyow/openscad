@@ -59,7 +59,20 @@ nothing. `doc/native-extensions.md` explains the mechanism.
 
 ## Trying it
 
-Build as upstream does (see below), then:
+On macOS 15 or later, Apple Silicon, there is a build already made: the
+[snapshot release](https://github.com/dannyow/openscad/releases/tag/snapshot),
+rebuilt from `main` on every push. It is unsigned, so macOS will not open it
+until the quarantine flag is cleared:
+
+```
+unzip OpenSCAD-macos15-arm64.zip
+xattr -dr com.apple.quarantine OpenSCAD.app
+```
+
+The command line binary is inside the bundle, at
+`OpenSCAD.app/Contents/MacOS/OpenSCAD`.
+
+Otherwise build as upstream does (see below). Either way:
 
 ```
 OPENSCADPATH=libraries \

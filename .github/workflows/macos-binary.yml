@@ -1,0 +1,133 @@
+name: macOS binary
+
+# Builds a ready-to-run macOS app on every push to the fork's line of
+# development, and leaves it attached to the run as an artifact.
+#
+# Deliberately separate from the upstream workflows: those exist to test
+# upstream, run a matrix, and are tuned for that. This one has a single job to
+# do -- produce the binary this fork is for -- so it targets Apple Silicon on
+# macOS 15 (Sequoia) and later, does not matrix, and asserts the result rather
+# than assuming it.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    # Pinned rather than macos-latest: the runner's OS is what the Homebrew
+    # bottles are built for, so letting it drift would quietly move the floor
+    # this binary is meant to hold. macos-15 is Sequoia on Apple Silicon.
+    #
+    # The upstream test matrix excludes arm64 because its software GL renderer
+    # breaks image comparison; nothing here renders an image.
+    runs-on: macos-15
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: 'recursive'
+
+      # https://github.com/actions/runner-images/issues/9966
+      - name: Work around the runner's python link
+        run: |
+          brew unlink python3
+          brew link --overwrite python3
+
+      - name: Install dependencies
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        # Upstream's own script. It taps openscad/homebrew-tap, which is where
+        # lib3mf comes from -- it is not in homebrew-core, and the 3MF export
+        # is what carries one named object per part(), so it is not optional
+        # for this fork.
+        run: ./scripts/macosx-build-homebrew.sh qt6
+
+      - name: Configure
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+            -DCMAKE_UNITY_BUILD=OFF \
+            -DEXPERIMENTAL=ON \
+            -DSNAPSHOT=ON \
+            -DUSE_CCACHE=OFF \
+            -DUSE_BUILTIN_OPENCSG=ON \
+            -DENABLE_TESTS=ON
+
+      - name: Build
+        run: cmake --build build -j$(sysctl -n hw.ncpu)
+
+      # The channels are what this fork adds, so they are what gates the
+      # artifact. Fast and deterministic; the full suite is thousands of
+      # upstream tests and belongs in a run of its own.
+      - name: Test the annotation channels
+        working-directory: build
+        run: ctest --output-on-failure -R "native-|echo"
+
+      - name: Check the binary answers for itself
+        run: |
+          BIN=build/OpenSCAD.app/Contents/MacOS/OpenSCAD
+          "$BIN" --version
+          cat > /tmp/smoke.scad <<'EOF'
+          include <native-std.scad>
+          part("bracket") cube([10, 10, 4]);
+          dim("height", 20, units = "mm");
+          EOF
+          echo "--- part names ---"
+          OPENSCADPATH=libraries "$BIN" --parts list /tmp/smoke.scad
+          echo "--- metadata channel ---"
+          OPENSCADPATH=libraries "$BIN" /tmp/smoke.scad \
+            -o /tmp/smoke.3mf --export-meta /tmp/meta.json
+          cat /tmp/meta.json
+          # A channel that silently stopped firing would still exit 0 and write
+          # a well-formed document, so assert on the status rather than the
+          # exit code -- the whole reason "channels" is in there.
+          python3 - <<'PY'
+          import json, sys
+          meta = json.load(open('/tmp/meta.json'))
+          channels = meta.get('channels', {})
+          if not (channels.get('dim') and channels.get('part')):
+              sys.exit(f"channels did not fire: {channels}")
+          if not meta.get('dims'):
+              sys.exit("no dim records were captured")
+          print("channels active:", channels)
+          PY
+
+      - name: Check it targets Sequoia and later
+        run: |
+          BIN=build/OpenSCAD.app/Contents/MacOS/OpenSCAD
+          otool -l "$BIN" | grep -A3 LC_BUILD_VERSION | head -6
+          MINOS=$(otool -l "$BIN" | awk '/LC_BUILD_VERSION/{f=1} f&&/minos/{print $2; exit}')
+          echo "minimum macOS: $MINOS"
+          case "$MINOS" in
+            15*) echo "floor is Sequoia, as intended" ;;
+            *)   echo "expected a 15.x floor, got $MINOS"; exit 1 ;;
+          esac
+          echo "architectures:"; lipo -archs "$BIN"
+
+      - name: Package the app
+        run: |
+          cd build
+          # Ditto rather than zip: it preserves the bundle's symlinks and
+          # resource forks, which a plain zip of a .app does not.
+          ditto -c -k --sequesterRsrc --keepParent \
+            OpenSCAD.app ../OpenSCAD-macos15-arm64.zip
+          cd ..
+          shasum -a 256 OpenSCAD-macos15-arm64.zip > OpenSCAD-macos15-arm64.zip.sha256
+          cat OpenSCAD-macos15-arm64.zip.sha256
+
+      - name: Upload the app
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenSCAD-macos15-arm64-${{ github.sha }}
+          path: |
+            OpenSCAD-macos15-arm64.zip
+            OpenSCAD-macos15-arm64.zip.sha256
+          retention-days: 30
+          if-no-files-found: error

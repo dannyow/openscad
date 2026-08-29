@@ -1,3 +1,115 @@
+# OpenSCAD, with annotation channels
+
+This is a fork of [OpenSCAD](https://github.com/openscad/openscad) exploring one
+question: **what should OpenSCAD expose so that a program — an agent, a studio,
+a build script — can understand the model it just rendered?**
+
+Today the answer is "a mesh". Everything semantic about a design — what its
+parts are, what a number means, which dimensions the author cared about — is
+thrown away at the door and reconstructed outside the binary, from geometry that
+no longer remembers any of it. The reconstruction is guesswork, it is expensive,
+and it fails silently. This fork asks what it costs to just *say* those things
+instead.
+
+It is a working exploration, not a product and not a release. If you want stable
+OpenSCAD, use [upstream](https://github.com/openscad/openscad) — the original
+README follows below.
+
+## What is different here
+
+**A faster interpreter.** A script-evaluation performance series, backported
+from [Stocko-2073/openscad](https://github.com/Stocko-2073/openscad). On the
+BOSL2-heavy benchmark model in the work journal, script evaluation went from
+13.3s to 5.6s and total render time from 16.9s to 9.3s — every step of it
+measured, and written down. This needs nothing from you: any `.scad` renders
+faster, unchanged, with no include and no new syntax.
+
+**Four read-only channels**, which answer questions about the model alongside
+the export:
+
+| Flag | Answers |
+|---|---|
+| `--export-meta` | the `dim()` records — label, value, units, anchor points in export coordinates, source location — plus per-phase render timings |
+| `--parts list` | the `part()` names, without rendering geometry at all. Exporting 3MF already writes one named object per part, which a slicer opens as a multi-part project; `--parts off` fuses them instead |
+| `--export-metrics` | what the geometry backend measured — volume, area, bbox, centroid, genus, manifoldness — for the model and per part |
+| `--export-clashes` | how each pair of parts stands: overlapping, touching, or clear, with the volume, area, or gap |
+
+## The rule all of it answers to
+
+**An extension must not change what a model means.**
+
+A `.scad` written against this build renders identically on a stock OpenSCAD, or
+the premise is gone: a model nobody else can open is not a model. So the two
+extensions that add language surface — the `dim()` and `part()` builtins — ship
+with plain-OpenSCAD fallbacks, and a model includes them:
+
+```scad
+include <native-std.scad>
+
+part("bracket") cube([10, 10, 4]);
+dim("height", 20, units = "mm");
+```
+
+On a stock OpenSCAD those definitions are what runs: `part()` is a passthrough
+and `dim()` echoes. On this build they are waived and the builtins run instead,
+so the same file yields structured records and named parts. The waiver is
+explicit and scope-local — a `part()` of your own is never touched, and asking
+for a channel whose name you have taken warns instead of silently recording
+nothing. `doc/native-extensions.md` explains the mechanism.
+
+## Trying it
+
+Build as upstream does (see below), then:
+
+```
+OPENSCADPATH=libraries \
+  openscad model.scad -o model.3mf \
+                      --export-meta meta.json \
+                      --export-metrics metrics.json
+```
+
+That writes a 3MF carrying one named object per `part()` — the split is the
+default for 3MF, and `--parts off` turns it off — beside the dimension records
+and the measurements.
+
+To ask only what the parts are, without rendering any geometry:
+
+```
+openscad model.scad --parts list
+```
+
+## Status, and what this fork is not
+
+- **Not proposed upstream.** These are design experiments; freezing an API by
+  submitting it now would be premature. If any of it earns its place, the time
+  to offer it is after it has been used in anger, not before.
+- **Command line first.** The GUI builds and runs, but it is not extended: the
+  channels are for programs, and nothing surfaces them in the application.
+- **No support, no stability promise.** Flags and the record shapes may change.
+- Based on upstream `121b48e8`; upstream has moved on since.
+
+## Credit
+
+The performance series is [Stocko-2073](https://github.com/Stocko-2073)'s work,
+backported here and rebased onto a newer upstream — see
+`doc/journals/2026-08-25-script-eval-performance.md`, which records the
+measurements, the leads that were dropped, and where each idea came from. The
+guarded-dispatch idea the extensions rest on — recognising a definition and
+letting a native implementation stand in for it — is theirs too.
+
+Everything else in OpenSCAD is the work of the OpenSCAD authors, under the
+licence below.
+
+## Reading further
+
+- `doc/native-extensions.md` — the channels, the fallback waiver, the diagnostics
+- `doc/journals/` — work journals, including the full performance series
+
+---
+
+*Everything below is upstream OpenSCAD's README, unchanged. The badges refer to
+upstream's CI, not this fork.*
+
 [![GitHub (master)](https://img.shields.io/github/checks-status/openscad/openscad/master.svg?logo=github&label=build&logoColor=black&colorA=f9d72c&style=plastic)](https://github.com/openscad/openscad/actions)
 [![CircleCI (master)](https://img.shields.io/circleci/project/github/openscad/openscad/master.svg?logo=circleci&logoColor=black&colorA=f9d72c&style=plastic)](https://circleci.com/gh/openscad/openscad/tree/master)
 [![Coverity Scan](https://img.shields.io/coverity/scan/2510.svg?colorA=f9d72c&logoColor=black&style=plastic)](https://scan.coverity.com/projects/2510)

@@ -133,6 +133,45 @@ jobs:
           esac
           echo "architectures:"; lipo -archs "$BIN"
 
+      # Everything above ran against a bundle that links to the runner's
+      # Homebrew. That is fine here and fatal anywhere else: the first build
+      # published this way aborted at launch on someone else's Mac with
+      # "Library not loaded: /opt/homebrew/opt/boost/lib/libboost_program_options.dylib".
+      # macdeployqt brings Qt and most of the rest in; the fixup script chases
+      # the library-to-library references it leaves behind, and re-signs.
+      - name: Make the bundle self-contained
+        run: |
+          macdeployqt build/OpenSCAD.app -no-strip
+          ./scripts/macos-bundle-fixup.sh build/OpenSCAD.app
+
+      # The build machine always has the libraries, so "it runs here" says
+      # nothing at all -- that is exactly how the broken build passed. These
+      # two ask a different question: where does it load from, and does
+      # anything in the bundle still name a path outside it.
+      - name: Check the bundle stands on its own
+        run: |
+          BIN=build/OpenSCAD.app/Contents/MacOS/OpenSCAD
+
+          echo "--- static: references outside the bundle ---"
+          EXTERNAL=$(find build/OpenSCAD.app -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0 \
+            | xargs -0 -I{} sh -c 'file -b "{}" | grep -q Mach-O && otool -L "{}" | tail -n +2' \
+            | awk '{print $1}' | grep -E '^/(opt|usr/local)/' | sort -u || true)
+          if [ -n "$EXTERNAL" ]; then
+            echo "$EXTERNAL"
+            echo "bundle still depends on paths that will not exist elsewhere"; exit 1
+          fi
+          echo "none"
+
+          echo "--- dynamic: what it actually loads ---"
+          echo 'cube([10,10,10]);' > /tmp/selftest.scad
+          DYLD_PRINT_LIBRARIES=1 "$BIN" /tmp/selftest.scad \
+            -o /tmp/selftest.stl --export-format asciistl 2> /tmp/loaded.txt
+          LOADED=$(grep -c "/opt/homebrew" /tmp/loaded.txt || true)
+          echo "libraries loaded from /opt/homebrew: $LOADED"
+          [ "$LOADED" -eq 0 ] || { grep "/opt/homebrew" /tmp/loaded.txt | head; exit 1; }
+          grep -q "facet normal" /tmp/selftest.stl || { echo "exported no geometry"; exit 1; }
+          echo "self-contained, and still exports geometry"
+
       - name: Package the app
         run: |
           cd build
